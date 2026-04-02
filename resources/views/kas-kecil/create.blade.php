@@ -3,6 +3,10 @@
 @section('title', 'Tambah Transaksi Kas Kecil')
 
 @section('content')
+@php
+    /** @var \Illuminate\Support\Collection $cats */
+    $cats = collect($categories ?? []);
+@endphp
 <div class="max-w-4xl mx-auto">
     <!-- Header -->
     <div class="mb-6">
@@ -110,9 +114,10 @@
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-2">
                         <i class="fas fa-tag mr-2 text-indigo-600"></i>
-                        Kategori Transaksi <span class="text-red-500">*</span>
+                        Jenis Transaksi <span class="text-red-500">*</span>
                     </label>
                     <select name="transaction_type" 
+                            id="transactionType"
                             required
                             class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-gray-900 bg-white">
                         <option value="">Pilih Kategori</option>
@@ -123,6 +128,62 @@
                     @error('transaction_type')
                         <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
                     @enderror
+                </div>
+
+                <!-- Kategori & Sub-kategori Pengeluaran (wajib untuk expense) -->
+                <div id="expenseCategorySection" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">
+                            <i class="fas fa-tags mr-2 text-purple-600"></i>
+                            Kategori Pengeluaran <span class="text-red-500">*</span>
+                        </label>
+                        <select name="kas_kecil_category_id"
+                                id="kasKecilCategoryId"
+                                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-gray-900 bg-white">
+                            <option value="">Pilih Kategori</option>
+                            @foreach($cats as $cat)
+                                <option value="{{ $cat->id }}" {{ (string) old('kas_kecil_category_id') === (string) $cat->id ? 'selected' : '' }}>
+                                    {{ $cat->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('kas_kecil_category_id')
+                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                        @enderror
+                        <p class="text-xs text-gray-500 mt-1">
+                            Tidak menemukan kategori? <a href="{{ route('kas-kecil.categories.index') }}" class="text-indigo-600 hover:text-indigo-800">Kelola kategori kas kecil</a>.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">
+                            <i class="fas fa-sitemap mr-2 text-indigo-600"></i>
+                            Sub-kategori <span class="text-red-500">*</span>
+                        </label>
+                        <select name="kas_kecil_subcategory_id"
+                                id="kasKecilSubcategoryId"
+                                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-gray-900 bg-white">
+                            <option value="">Pilih Sub-kategori</option>
+                        </select>
+                        @error('kas_kecil_subcategory_id')
+                            <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div id="deferRealizationWrap" class="rounded-lg border border-violet-200 bg-violet-50/80 p-4 hidden">
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox"
+                                   name="defer_realization"
+                                   id="deferRealization"
+                                   value="1"
+                                   class="mt-1 rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                                   {{ old('defer_realization') ? 'checked' : '' }}>
+                            <span>
+                                <span class="font-semibold text-gray-900">Catat plafon dulu — realisasi nominal &amp; nota nanti</span>
+                                <span class="block text-sm text-gray-600 mt-0.5">Saldo dipotong sesuai jumlah di atas (plafon). Setelah belanja selesai, buka <strong>Realisasi</strong> di daftar transaksi untuk menyesuaikan nominal sesuai nota dan mengunggah bukti.</span>
+                            </span>
+                        </label>
+                    </div>
                 </div>
 
                 <!-- Notes -->
@@ -141,10 +202,10 @@
                 </div>
 
                 <!-- Receipt Upload -->
-                <div>
+                <div id="receiptUploadSection">
                     <label class="block text-sm font-semibold text-gray-700 mb-2">
                         <i class="fas fa-file-upload mr-2 text-blue-600"></i>
-                        Bukti Transaksi <span class="text-gray-400 text-xs font-normal">(Opsional)</span>
+                        Bukti Transaksi <span id="receiptOptionalLabel" class="text-gray-400 text-xs font-normal">(Opsional)</span>
                     </label>
                     <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg hover:border-purple-400 transition">
                         <div class="space-y-1 text-center">
@@ -204,6 +265,38 @@ document.addEventListener('DOMContentLoaded', function() {
     const amountInput = document.getElementById('amount');
     const amountNumeric = document.getElementById('amountNumeric');
     const form = document.getElementById('transactionForm');
+
+    const transactionType = document.getElementById('transactionType');
+    const expenseCategorySection = document.getElementById('expenseCategorySection');
+    const categorySelect = document.getElementById('kasKecilCategoryId');
+    const subcategorySelect = document.getElementById('kasKecilSubcategoryId');
+    const categoriesData = @json($categoriesData ?? []);
+    const oldSubcategoryId = @json(old('kas_kecil_subcategory_id'));
+    const deferRealizationWrap = document.getElementById('deferRealizationWrap');
+    const deferRealizationCheckbox = document.getElementById('deferRealization');
+    const receiptOptionalLabel = document.getElementById('receiptOptionalLabel');
+
+    function syncDeferRealizationUi() {
+        const isExpense = transactionType && transactionType.value === 'expense';
+        if (deferRealizationWrap) {
+            deferRealizationWrap.classList.toggle('hidden', !isExpense);
+        }
+        if (!isExpense && deferRealizationCheckbox) {
+            deferRealizationCheckbox.checked = false;
+        }
+        const deferOn = !!(deferRealizationCheckbox && deferRealizationCheckbox.checked);
+        if (receiptOptionalLabel) {
+            if (isExpense && deferOn) {
+                receiptOptionalLabel.textContent = '(Diunggah nanti saat realisasi)';
+            } else {
+                receiptOptionalLabel.textContent = '(Opsional)';
+            }
+        }
+    }
+
+    if (deferRealizationCheckbox) {
+        deferRealizationCheckbox.addEventListener('change', syncDeferRealizationUi);
+    }
     
     // Handle amount input formatting
     if (amountInput) {
@@ -231,6 +324,70 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    function setExpenseFieldsEnabled(isExpense) {
+        if (!expenseCategorySection) return;
+
+        // tampil/sembunyi section
+        expenseCategorySection.style.display = isExpense ? '' : 'none';
+
+        if (categorySelect) {
+            categorySelect.required = isExpense;
+            if (!isExpense) categorySelect.value = '';
+        }
+        if (subcategorySelect) {
+            subcategorySelect.required = isExpense;
+            if (!isExpense) subcategorySelect.value = '';
+        }
+        syncDeferRealizationUi();
+    }
+
+    function populateSubcategories() {
+        if (!categorySelect || !subcategorySelect) return;
+
+        const selectedCategoryId = categorySelect.value;
+        const category = categoriesData.find(c => String(c.id) === String(selectedCategoryId));
+        const subs = category ? category.subcategories : [];
+
+        // reset options
+        subcategorySelect.innerHTML = '<option value=\"\">Pilih Sub-kategori</option>';
+
+        subs.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.name;
+            subcategorySelect.appendChild(opt);
+        });
+
+        // restore old selection (mis. setelah validation error)
+        if (oldSubcategoryId) {
+            subcategorySelect.value = String(oldSubcategoryId);
+        }
+    }
+
+    if (transactionType) {
+        transactionType.addEventListener('change', function() {
+            const isExpense = this.value === 'expense';
+            setExpenseFieldsEnabled(isExpense);
+            if (isExpense) {
+                populateSubcategories();
+            }
+        });
+    }
+
+    if (categorySelect) {
+        categorySelect.addEventListener('change', function() {
+            populateSubcategories();
+        });
+    }
+
+    // initial state
+    const initialIsExpense = transactionType && transactionType.value === 'expense';
+    setExpenseFieldsEnabled(!!initialIsExpense);
+    if (initialIsExpense) {
+        populateSubcategories();
+    }
+    syncDeferRealizationUi();
     
     // File upload preview
     const receiptInput = document.getElementById('receipt');

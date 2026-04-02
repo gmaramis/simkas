@@ -15,10 +15,18 @@
                 <p class="text-green-100">Upload nota pembelian untuk pengajuan yang sudah disetujui</p>
             </div>
             <div class="text-right">
-                <div class="text-4xl font-bold">{{ $approvedRequests->count() }}</div>
+                <div class="text-4xl font-bold">{{ $approvedRequests->total() }}</div>
                 <div class="text-green-100">Menunggu Realisasi</div>
             </div>
         </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 shadow-sm">
+        <p class="font-medium text-slate-900"><i class="fas fa-lightbulb mr-2 text-amber-500"></i>Pengingat prosedur</p>
+        <p class="mt-2 leading-relaxed">
+            Isi <strong>jumlah real</strong> sesuai total di <strong>nota</strong>. Plafon yang disetujui boleh lebih besar: jika belanja lebih murah, <strong>selisih dikembalikan ke saldo POS</strong> saat Anda menyelesaikan realisasi.
+            Uang tunai sisa (bila ada) tetap dikembalikan ke bendahara sesuai kebijakan jemaat.
+        </p>
     </div>
 
     <!-- Stats Cards -->
@@ -27,7 +35,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-blue-100 text-sm font-medium">Menunggu Realisasi</p>
-                    <p class="text-3xl font-bold">{{ $approvedRequests->count() }}</p>
+                    <p class="text-3xl font-bold">{{ $approvedRequests->total() }}</p>
                 </div>
                 <div class="text-4xl opacity-80">
                     <i class="fas fa-clock"></i>
@@ -39,13 +47,37 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-green-100 text-sm font-medium">Sudah Direalisasi</p>
-                    <p class="text-3xl font-bold">{{ $realizedRequests->count() }}</p>
+                    <p class="text-3xl font-bold">{{ $realizedRequests->total() }}</p>
                 </div>
                 <div class="text-4xl opacity-80">
                     <i class="fas fa-check-circle"></i>
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Ukuran halaman untuk dua daftar pengajuan (bukan timeline) -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+        <p class="text-sm text-gray-600">
+            <i class="fas fa-list-ul mr-2 text-indigo-500"></i>
+            Tampilan per halaman untuk daftar <strong>Menunggu</strong> &amp; <strong>Sudah direalisasi</strong> (default 15).
+        </p>
+        <form method="GET" class="flex flex-wrap items-center gap-2">
+            @foreach(request()->except(['pending_page', 'realized_page', 'list_per_page']) as $name => $val)
+                @if(is_array($val))
+                    @continue
+                @endif
+                @if($val !== null && $val !== '')
+                    <input type="hidden" name="{{ $name }}" value="{{ $val }}">
+                @endif
+            @endforeach
+            <label for="list_per_page_sel" class="text-xs font-medium text-gray-600">Per halaman</label>
+            <select id="list_per_page_sel" name="list_per_page" onchange="this.form.submit()" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                @foreach([10, 15, 25, 50] as $n)
+                    <option value="{{ $n }}" @selected((int) ($filters['list_per_page'] ?? 15) === $n)>{{ $n }}</option>
+                @endforeach
+            </select>
+        </form>
     </div>
 
     <!-- Pending Realization -->
@@ -56,7 +88,7 @@
             </h2>
         </div>
         <div class="p-6">
-            @if($approvedRequests->count() > 0)
+            @if($approvedRequests->total() > 0)
                 <div class="space-y-4">
                     @foreach($approvedRequests as $request)
                     <div class="bg-blue-50 border border-blue-200 rounded-lg p-6">
@@ -90,6 +122,7 @@
                     </div>
                     @endforeach
                 </div>
+                <x-pagination-info :paginator="$approvedRequests" />
             @else
                 <div class="text-center py-12">
                     <i class="fas fa-check-circle text-gray-400 text-6xl mb-4"></i>
@@ -108,7 +141,7 @@
             </h2>
         </div>
         <div class="p-6">
-            @if($realizedRequests->count() > 0)
+            @if($realizedRequests->total() > 0)
                 <div class="space-y-4">
                     @foreach($realizedRequests as $request)
                     <div class="bg-green-50 border border-green-200 rounded-lg p-6">
@@ -188,6 +221,7 @@
                     </div>
                     @endforeach
                 </div>
+                <x-pagination-info :paginator="$realizedRequests" />
             @else
                 <div class="text-center py-8">
                     <i class="fas fa-receipt text-gray-400 text-4xl mb-4"></i>
@@ -270,14 +304,24 @@
                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                     </div>
 
-                    <!-- Per Page -->
+                    <!-- Per halaman timeline -->
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Tampilkan</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Timeline: pengajuan per halaman</label>
                         <select name="per_page" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                            <option value="5" {{ $filters['per_page'] == 5 ? 'selected' : '' }}>5 per halaman</option>
-                            <option value="10" {{ $filters['per_page'] == 10 ? 'selected' : '' }}>10 per halaman</option>
-                            <option value="20" {{ $filters['per_page'] == 20 ? 'selected' : '' }}>20 per halaman</option>
-                            <option value="50" {{ $filters['per_page'] == 50 ? 'selected' : '' }}>50 per halaman</option>
+                            <option value="5" {{ (int) ($filters['per_page'] ?? 10) === 5 ? 'selected' : '' }}>5</option>
+                            <option value="10" {{ (int) ($filters['per_page'] ?? 10) === 10 ? 'selected' : '' }}>10</option>
+                            <option value="20" {{ (int) ($filters['per_page'] ?? 10) === 20 ? 'selected' : '' }}>20</option>
+                            <option value="50" {{ (int) ($filters['per_page'] ?? 10) === 50 ? 'selected' : '' }}>50</option>
+                        </select>
+                    </div>
+
+                    <!-- Per halaman daftar menunggu & sudah realisasi -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Daftar atas: per halaman</label>
+                        <select name="list_per_page" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            @foreach([10, 15, 25, 50] as $n)
+                                <option value="{{ $n }}" {{ (int) ($filters['list_per_page'] ?? 15) === $n ? 'selected' : '' }}>{{ $n }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -294,7 +338,7 @@
             </form>
         </div>
         <div class="p-6">
-            @if(isset($groupedRealizationsPaginated) && $groupedRealizationsPaginated->count() > 0)
+            @if(isset($groupedRealizationsPaginated) && $groupedRealizationsPaginated->total() > 0)
                 <div class="space-y-6">
                     @foreach($groupedRealizationsPaginated as $group)
                     <!-- Expense Request Group -->
@@ -435,17 +479,8 @@
                 </div>
             @endif
 
-            <!-- Pagination -->
-            @if(isset($groupedRealizationsPaginated) && $groupedRealizationsPaginated->hasPages())
-                <div class="mt-6 flex items-center justify-between">
-                    <div class="text-sm text-gray-700">
-                        Menampilkan {{ $groupedRealizationsPaginated->firstItem() ?? 0 }} sampai {{ $groupedRealizationsPaginated->lastItem() ?? 0 }} 
-                        dari {{ $groupedRealizationsPaginated->total() }} pengajuan
-                    </div>
-                    <div class="flex items-center space-x-2">
-                        {{ $groupedRealizationsPaginated->appends(request()->query())->links() }}
-                    </div>
-                </div>
+            @if(isset($groupedRealizationsPaginated))
+                <x-pagination-info :paginator="$groupedRealizationsPaginated" />
             @endif
         </div>
     </div>
@@ -461,12 +496,17 @@ function toggleFilters() {
     }
 }
 
-// Show filters if any filter is active
+// Show filter panel jika filter timeline (bukan hanya default per_page / list_per_page)
 document.addEventListener('DOMContentLoaded', function() {
     const filters = @json($filters);
-    const hasActiveFilters = Object.values(filters).some(value => value !== null && value !== '' && value !== undefined);
-    
-    if (hasActiveFilters) {
+    const hasTimelineFilters = ['date_from', 'date_to', 'user_id', 'pos_id', 'search'].some(function (key) {
+        var v = filters[key];
+        return v !== null && v !== '' && v !== undefined;
+    });
+    var perPageChanged = String(filters.per_page || '10') !== '10';
+    var listPerChanged = String(filters.list_per_page || '15') !== '15';
+
+    if (hasTimelineFilters || perPageChanged || listPerChanged) {
         document.getElementById('filterSection').classList.remove('hidden');
     }
 });

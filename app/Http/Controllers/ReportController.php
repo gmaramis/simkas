@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\BookPeriodClosure;
 use App\Models\Transaction;
 use App\Models\Pos;
 use App\Models\ExpenseRequest;
+use App\Services\BookPeriodService;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ReportController extends Controller
@@ -21,26 +23,27 @@ class ReportController extends Controller
         $allPos = Pos::where('is_active', true)->get();
 
         // Get all transactions in the date range
-        $query = Transaction::with(['pos', 'incomeSource'])
-            ->whereDate('created_at', '>=', $startDate)
-            ->whereDate('created_at', '<=', $endDate);
+        $query = Transaction::with(['pos', 'incomeSource', 'ibadah'])
+            ->whereDate('transaction_date', '>=', $startDate)
+            ->whereDate('transaction_date', '<=', $endDate);
 
         if ($posId) {
             $query->where('pos_id', $posId);
         }
 
-        $transactions = $query->orderBy('created_at', 'asc')->get();
+        $transactions = $query->orderBy('transaction_date', 'asc')->orderBy('created_at', 'asc')->get();
 
         // Calculate running balance for each POS
         $posBalances = [];
         $reportData = [];
+        $requestPosId = $posId;
 
         foreach ($transactions as $transaction) {
-            $posId = $transaction->pos_id;
+            $txPosId = $transaction->pos_id;
             
             // Initialize POS balance if not exists
-            if (!isset($posBalances[$posId])) {
-                $posBalances[$posId] = 0;
+            if (!isset($posBalances[$txPosId])) {
+                $posBalances[$txPosId] = 0;
             }
 
             // Calculate debit and credit
@@ -48,13 +51,14 @@ class ReportController extends Controller
             $credit = $transaction->type == 'EXPENSE' ? $transaction->amount : 0;
 
             // Update running balance
-            $posBalances[$posId] += ($debit - $credit);
+            $posBalances[$txPosId] += ($debit - $credit);
 
             // Format uraian untuk buku kas
             $uraian = $transaction->description;
             if ($transaction->type == 'INCOME') {
                 $sourceName = $transaction->incomeSource ? $transaction->incomeSource->name : 'Lainnya';
-                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . " - " . $transaction->description;
+                $ibadahName = $transaction->ibadah ? $transaction->ibadah->name : '';
+                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . ($ibadahName ? " (" . $ibadahName . ")" : "") . " - " . $transaction->description;
             } else {
                 $uraian = "Pengeluaran - " . $transaction->pos->name . " - " . $transaction->description;
             }
@@ -64,7 +68,7 @@ class ReportController extends Controller
                 'uraian' => $uraian,
                 'debit' => $debit,
                 'credit' => $credit,
-                'saldo' => $posBalances[$posId],
+                'saldo' => $posBalances[$txPosId],
                 'type' => $transaction->type,
                 'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null
             ];
@@ -77,9 +81,37 @@ class ReportController extends Controller
 
         // Get selected POS info
         $selectedPos = null;
-        if ($posId) {
-            $selectedPos = Pos::find($posId);
+        if ($requestPosId) {
+            $selectedPos = Pos::find($requestPosId);
         }
+
+        // Ringkasan pemasukan per jenis kolekte
+        $incomeBySource = $transactions->where('type', 'INCOME')
+            ->groupBy('income_source_id')
+            ->map(function ($group) {
+                $first = $group->first();
+                return [
+                    'name' => $first->incomeSource?->name ?? 'Lainnya',
+                    'total' => $group->sum('amount'),
+                ];
+            })->values();
+
+        // Ringkasan pemasukan per ibadah
+        $incomeByIbadah = $transactions->where('type', 'INCOME')
+            ->groupBy('ibadah_id')
+            ->map(function ($group) {
+                $first = $group->first();
+                return [
+                    'name' => $first->ibadah?->name ?? 'Tidak diisi',
+                    'total' => $group->sum('amount'),
+                ];
+            })->values();
+
+        $closedBookWatermark = BookPeriodService::rangeTouchesClosedMonth(
+            BookPeriodClosure::SCOPE_GENERAL,
+            $startDate,
+            $endDate
+        );
 
         return view('reports.index', compact(
             'reportData',
@@ -90,7 +122,10 @@ class ReportController extends Controller
             'startDate',
             'endDate',
             'posId',
-            'selectedPos'
+            'selectedPos',
+            'incomeBySource',
+            'incomeByIbadah',
+            'closedBookWatermark'
         ));
     }
 
@@ -105,26 +140,27 @@ class ReportController extends Controller
         $allPos = Pos::where('is_active', true)->get();
 
         // Get all transactions in the date range
-        $query = Transaction::with(['pos', 'incomeSource'])
-            ->whereDate('created_at', '>=', $startDate)
-            ->whereDate('created_at', '<=', $endDate);
+        $query = Transaction::with(['pos', 'incomeSource', 'ibadah'])
+            ->whereDate('transaction_date', '>=', $startDate)
+            ->whereDate('transaction_date', '<=', $endDate);
 
         if ($posId) {
             $query->where('pos_id', $posId);
         }
 
-        $transactions = $query->orderBy('created_at', 'asc')->get();
+        $transactions = $query->orderBy('transaction_date', 'asc')->orderBy('created_at', 'asc')->get();
 
         // Calculate running balance for each POS
         $posBalances = [];
         $reportData = [];
+        $requestPosId = $posId;
 
         foreach ($transactions as $transaction) {
-            $posId = $transaction->pos_id;
+            $txPosId = $transaction->pos_id;
             
             // Initialize POS balance if not exists
-            if (!isset($posBalances[$posId])) {
-                $posBalances[$posId] = 0;
+            if (!isset($posBalances[$txPosId])) {
+                $posBalances[$txPosId] = 0;
             }
 
             // Calculate debit and credit
@@ -132,13 +168,14 @@ class ReportController extends Controller
             $credit = $transaction->type == 'EXPENSE' ? $transaction->amount : 0;
 
             // Update running balance
-            $posBalances[$posId] += ($debit - $credit);
+            $posBalances[$txPosId] += ($debit - $credit);
 
             // Format uraian untuk buku kas
             $uraian = $transaction->description;
             if ($transaction->type == 'INCOME') {
                 $sourceName = $transaction->incomeSource ? $transaction->incomeSource->name : 'Lainnya';
-                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . " - " . $transaction->description;
+                $ibadahName = $transaction->ibadah ? $transaction->ibadah->name : '';
+                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . ($ibadahName ? " (" . $ibadahName . ")" : "") . " - " . $transaction->description;
             } else {
                 $uraian = "Pengeluaran - " . $transaction->pos->name . " - " . $transaction->description;
             }
@@ -148,7 +185,7 @@ class ReportController extends Controller
                 'uraian' => $uraian,
                 'debit' => $debit,
                 'credit' => $credit,
-                'saldo' => $posBalances[$posId],
+                'saldo' => $posBalances[$txPosId],
                 'type' => $transaction->type,
                 'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null
             ];
@@ -161,9 +198,15 @@ class ReportController extends Controller
 
         // Get selected POS info
         $selectedPos = null;
-        if ($posId) {
-            $selectedPos = Pos::find($posId);
+        if ($requestPosId) {
+            $selectedPos = Pos::find($requestPosId);
         }
+
+        $closedBookWatermark = BookPeriodService::rangeTouchesClosedMonth(
+            BookPeriodClosure::SCOPE_GENERAL,
+            $startDate,
+            $endDate
+        );
 
         // Generate PDF
         $pdf = Pdf::loadView('reports.pdf', compact(
@@ -173,7 +216,8 @@ class ReportController extends Controller
             'totalSaldo',
             'startDate',
             'endDate',
-            'selectedPos'
+            'selectedPos',
+            'closedBookWatermark'
         ));
 
         $filename = 'laporan_keuangan_' . $startDate . '_to_' . $endDate . '.pdf';

@@ -7,17 +7,78 @@
 <div class="space-y-6">
     <!-- Welcome Section -->
     <div class="bg-gradient-to-r from-purple-600 via-blue-600 to-indigo-600 rounded-xl p-6 text-white">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-3xl font-bold mb-2">Selamat Datang, {{ auth()->user()->name }}!</h1>
                 <p class="text-blue-100">Dashboard Sistem Keuangan Gereja - {{ now()->format('d F Y') }}</p>
             </div>
-            <div class="text-right">
-                <div class="text-4xl font-bold">{{ $pendingRequests }}</div>
-                <div class="text-blue-100">Pengajuan Menunggu</div>
+            <div class="flex flex-wrap items-end justify-end gap-6 text-right">
+                @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['approve-expenses', 'approve-expense-request']))
+                <div>
+                    <div class="text-4xl font-bold">{{ $pendingRequests }}</div>
+                    <div class="text-blue-100 text-sm">Pengajuan menunggu persetujuan</div>
+                </div>
+                @endif
+                @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('realize-expenses'))
+                <div>
+                    <div class="text-4xl font-bold {{ $pendingRealizationCount > 0 ? 'text-amber-200' : '' }}">{{ $pendingRealizationCount }}</div>
+                    <div class="text-blue-100 text-sm">Belum direalisasi (POS)</div>
+                </div>
+                @endif
             </div>
         </div>
     </div>
+
+    @php
+        $canRealizeDash = auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('realize-expenses');
+        $realizationMineAlert = ($myPendingRealizationCount ?? 0) > 0;
+        $realizationQueueAlert = $canRealizeDash && ($pendingRealizationCount ?? 0) > 0;
+        $showFinancePriorityDash = $realizationMineAlert || $realizationQueueAlert;
+    @endphp
+
+    @if($showFinancePriorityDash)
+    <div class="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-5 shadow-md ring-1 ring-amber-200/60">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div class="flex gap-3">
+                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-200 text-amber-900 shadow-sm">
+                    <i class="fas fa-bullhorn text-lg"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold text-amber-950">Perhatian utama — realisasi pengeluaran POS</h2>
+                    <p class="mt-0.5 text-sm text-amber-900/80">Lengkapi nota dan nominal pembelian agar saldo POS tercatat sesuai fakta.</p>
+                </div>
+            </div>
+        </div>
+        <div class="mt-4 rounded-xl border border-amber-200 bg-white/90 p-4 shadow-sm">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex gap-3">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800"><i class="fas fa-receipt"></i></span>
+                    <div>
+                        <p class="font-semibold text-gray-900">Penyesuaian saldo setelah pengeluaran disetujui</p>
+                        @if($realizationMineAlert)
+                        <p class="mt-1 text-sm text-gray-600">Pengajuan Anda: <strong>{{ $myPendingRealizationCount }}</strong> item sudah disetujui tetapi belum direalisasi (nota + nominal sesungguhnya). Setelah realisasi, saldo POS otomatis disesuaikan jika ada selisih dengan plafon.</p>
+                        @endif
+                        @if($realizationQueueAlert)
+                        <p class="mt-1 text-sm text-gray-600">Antrean realisasi (semua pemohon): <strong>{{ $pendingRealizationCount }}</strong> pengajuan menunggu nota dan nominal real.</p>
+                        @endif
+                        @if(!$canRealizeDash && $realizationMineAlert)
+                        <p class="mt-1 text-xs text-amber-800/90">Jika Anda tidak bisa membuka menu Realisasi, selesaikan bersama bendahara atau staff yang berwenang.</p>
+                        @endif
+                    </div>
+                </div>
+                @if($canRealizeDash)
+                <a href="{{ route('realization.index') }}" class="inline-flex shrink-0 items-center justify-center rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-amber-700">
+                    Ke Realisasi
+                </a>
+                @elseif($realizationMineAlert)
+                <a href="{{ route('realization.index') }}" class="inline-flex shrink-0 items-center justify-center rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-amber-700">
+                    Coba Realisasi
+                </a>
+                @endif
+            </div>
+        </div>
+    </div>
+    @endif
 
     <!-- Stats Cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -29,12 +90,13 @@
                 </div>
                 <div class="ml-4">
                     <p class="text-sm font-medium text-gray-600">Total Saldo</p>
-                    <p class="text-2xl font-bold text-gray-900">Rp {{ number_format($totalBalance, 0, ',', '.') }}</p>
+                    <p class="text-2xl font-bold text-gray-900"><x-currency :amount="$totalBalance" /></p>
                 </div>
             </div>
         </div>
 
         <!-- Pending Requests -->
+        @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['approve-expenses', 'approve-expense-request']))
         <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200 hover:shadow-xl transition duration-300">
             <div class="flex items-center">
                 <div class="p-3 bg-yellow-100 rounded-lg">
@@ -46,6 +108,23 @@
                 </div>
             </div>
         </div>
+        @endif
+
+        @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('realize-expenses'))
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-orange-200 hover:shadow-xl transition duration-300">
+            <a href="{{ route('realization.index') }}" class="flex items-center group">
+                <div class="p-3 bg-orange-100 rounded-lg group-hover:bg-orange-200 transition">
+                    <i class="fas fa-receipt text-orange-600 text-2xl"></i>
+                </div>
+                <div class="ml-4 min-w-0 flex-1">
+                    <p class="text-sm font-medium text-gray-600">Menunggu Realisasi</p>
+                    <p class="text-2xl font-bold {{ $pendingRealizationCount > 0 ? 'text-orange-600' : 'text-gray-900' }}">{{ $pendingRealizationCount }}</p>
+                    <p class="text-xs text-gray-500 mt-0.5">Disetujui, belum ada nota</p>
+                </div>
+                <i class="fas fa-chevron-right text-gray-400 group-hover:text-orange-500 shrink-0"></i>
+            </a>
+        </div>
+        @endif
 
         <!-- Kas Kecil -->
         <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200 hover:shadow-xl transition duration-300">
@@ -108,7 +187,7 @@
                         <div class="text-right">
                             <div class="text-xs text-gray-500 mb-1">Saldo</div>
                             <div class="text-2xl font-bold text-green-600">
-                                Rp {{ number_format($posItem->current_balance, 0, ',', '.') }}
+                                <x-currency :amount="$posItem->current_balance" />
                             </div>
                         </div>
                     </div>
@@ -205,7 +284,7 @@
                         </div>
                         <div class="text-right">
                             <p class="font-semibold {{ $transaction->type == 'INCOME' ? 'text-green-600' : 'text-red-600' }}">
-                                {{ $transaction->type == 'INCOME' ? '+' : '-' }}Rp {{ number_format($transaction->amount, 0, ',', '.') }}
+                                {{ $transaction->type == 'INCOME' ? '+' : '-' }}<x-currency :amount="$transaction->amount" />
                             </p>
                         </div>
                     </div>

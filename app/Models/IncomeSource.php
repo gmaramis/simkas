@@ -12,14 +12,19 @@ class IncomeSource extends Model
     protected $fillable = [
         'name',
         'description',
-        'is_active'
+        'is_active',
+        'default_pos_id',
     ];
 
     protected $casts = [
-        'is_active' => 'boolean'
+        'is_active' => 'boolean',
     ];
 
-    // Relationship with transactions
+    public function defaultPos()
+    {
+        return $this->belongsTo(Pos::class, 'default_pos_id');
+    }
+
     public function transactions()
     {
         return $this->hasMany(Transaction::class, 'income_source_id');

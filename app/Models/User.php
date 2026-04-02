@@ -23,7 +23,13 @@ class User extends Authenticatable
         'email',
         'phone',
         'password',
+        'profile_photo',
     ];
+
+    public function getProfilePhotoUrlAttribute(): ?string
+    {
+        return $this->profile_photo ? asset('storage/' . $this->profile_photo) : null;
+    }
 
     /**
      * The attributes that should be hidden for serialization.

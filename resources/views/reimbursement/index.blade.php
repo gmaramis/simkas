@@ -16,7 +16,10 @@
             </div>
             <div class="text-right">
                 <div class="text-2xl font-bold">{{ $reimbursements->total() }}</div>
-                <div class="text-green-100 text-sm">Total Request</div>
+                <div class="text-green-100 text-sm">Total request</div>
+                @if(request()->hasAny(['status', 'start_date', 'end_date', 'pos_id', 'search']))
+                    <p class="mt-1 text-xs text-green-200/90">Termasuk filter kolom di bawah</p>
+                @endif
             </div>
         </div>
     </div>
@@ -24,30 +27,56 @@
     <!-- Filter Section -->
     <div class="bg-white rounded-xl shadow-lg border border-gray-200">
         <div class="p-6">
-            <form method="GET" class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div>
+            <form method="GET" action="{{ route('reimbursement.index') }}" class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:items-end">
+                <div class="lg:col-span-2">
                     <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
                     <select name="status" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                         <option value="">Semua Status</option>
-                        <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                        <option value="approved" {{ request('status') == 'approved' ? 'selected' : '' }}>Approved</option>
-                        <option value="rejected" {{ request('status') == 'rejected' ? 'selected' : '' }}>Rejected</option>
+                        <option value="pending" @selected(($filters['status'] ?? '') === 'pending')>Pending</option>
+                        <option value="approved" @selected(($filters['status'] ?? '') === 'approved')>Approved</option>
+                        <option value="rejected" @selected(($filters['status'] ?? '') === 'rejected')>Rejected</option>
                     </select>
                 </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Tanggal Mulai</label>
-                    <input type="date" name="start_date" value="{{ request('start_date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <div class="lg:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">POS (dari pengajuan)</label>
+                    <select name="pos_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">Semua POS</option>
+                        @foreach($posList as $pos)
+                            <option value="{{ $pos->id }}" @selected((string) ($filters['pos_id'] ?? '') === (string) $pos->id)>{{ $pos->name }}</option>
+                        @endforeach
+                    </select>
                 </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Tanggal Akhir</label>
-                    <input type="date" name="end_date" value="{{ request('end_date') }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <div class="lg:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Tanggal mulai</label>
+                    <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                 </div>
-                <div class="flex items-end">
-                    <button type="submit" class="w-full bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300">
-                        <i class="fas fa-search mr-2"></i>Filter
+                <div class="lg:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Tanggal akhir</label>
+                    <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="lg:col-span-3">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Pencarian</label>
+                    <input type="text" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Nama pemohon atau deskripsi pengajuan…"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="lg:col-span-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Per hal.</label>
+                    <select name="per_page" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        @foreach([10, 15, 25, 50] as $n)
+                            <option value="{{ $n }}" @selected((int) ($filters['per_page'] ?? 15) === $n)>{{ $n }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex flex-wrap gap-2 lg:col-span-12">
+                    <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 transition duration-300">
+                        <i class="fas fa-search mr-2"></i>Terapkan
                     </button>
+                    <a href="{{ route('reimbursement.index') }}" class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50">
+                        Reset
+                    </a>
                 </div>
             </form>
+            <p class="mt-3 text-xs text-gray-500">Tanggal mengacu pada <strong>tanggal dibuatnya</strong> reimbursement. Statistik di atas mengikuti filter.</p>
         </div>
     </div>
 
@@ -56,7 +85,7 @@
         <div class="p-6">
             <h2 class="text-xl font-bold text-gray-900 mb-4">Daftar Reimbursement</h2>
             
-            @if($reimbursements->count() > 0)
+            @if($reimbursements->total() > 0)
                 <div class="space-y-4">
                     @foreach($reimbursements as $reimbursement)
                     <div class="border border-gray-200 rounded-lg p-4 hover:shadow-md transition duration-300">
@@ -130,15 +159,12 @@
                     @endforeach
                 </div>
 
-                <!-- Pagination -->
-                <div class="mt-6">
-                    {{ $reimbursements->links() }}
-                </div>
+                <x-pagination-info :paginator="$reimbursements" />
             @else
                 <div class="text-center py-12">
                     <i class="fas fa-money-bill-wave text-6xl text-gray-400 mb-4"></i>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">Belum ada reimbursement</h3>
-                    <p class="text-gray-500">Reimbursement akan muncul ketika ada pengeluaran dengan excess amount</p>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">Tidak ada reimbursement</h3>
+                    <p class="text-gray-500">{{ request()->hasAny(['status', 'start_date', 'end_date', 'pos_id', 'search']) ? 'Coba ubah filter atau reset.' : 'Reimbursement akan muncul ketika ada pengeluaran dengan excess amount' }}</p>
                 </div>
             @endif
         </div>

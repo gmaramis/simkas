@@ -3,7 +3,15 @@
 @section('title', 'Laporan Buku Kas')
 
 @section('content')
-<div class="space-y-6">
+<div class="relative">
+    @if(!empty($closedBookWatermark))
+        <div class="relative z-20 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <i class="fas fa-lock mr-2 text-amber-700"></i>
+            Laporan ini mencakup periode <strong>transaksi umum</strong> yang sudah <strong>tutup buku</strong>. Tabel diberi watermark; PDF juga.
+        </div>
+        <x-report-closed-book-watermark />
+    @endif
+    <div class="relative z-10 space-y-6">
     <!-- Header -->
     <div class="bg-white rounded-lg shadow-md p-6">
         <div class="flex items-center justify-between">
@@ -127,6 +135,60 @@
         </div>
     </div>
 
+    @if(!empty($incomeBySource) && count($incomeBySource) > 0)
+    <!-- Ringkasan Pemasukan per Jenis Kolekte -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h3 class="text-lg font-semibold text-gray-800 mb-4">
+            <i class="fas fa-chart-pie text-blue-600 mr-2"></i>Pemasukan per Jenis Kolekte
+        </h3>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Jenis Kolekte</th>
+                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    @foreach($incomeBySource as $row)
+                    <tr>
+                        <td class="px-4 py-2 text-sm text-gray-900">{{ $row['name'] }}</td>
+                        <td class="px-4 py-2 text-sm text-right font-medium text-green-600">Rp {{ number_format($row['total'], 0, ',', '.') }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
+    @if(!empty($incomeByIbadah) && count($incomeByIbadah) > 0)
+    <!-- Ringkasan Pemasukan per Ibadah -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <h3 class="text-lg font-semibold text-gray-800 mb-4">
+            <i class="fas fa-church text-blue-600 mr-2"></i>Pemasukan per Ibadah
+        </h3>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Ibadah</th>
+                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    @foreach($incomeByIbadah as $row)
+                    <tr>
+                        <td class="px-4 py-2 text-sm text-gray-900">{{ $row['name'] }}</td>
+                        <td class="px-4 py-2 text-sm text-right font-medium text-green-600">Rp {{ number_format($row['total'], 0, ',', '.') }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
     <!-- Buku Kas Table -->
     <div class="bg-white rounded-lg shadow-md overflow-hidden">
         <div class="px-6 py-4 bg-gray-50 border-b border-gray-200">
@@ -240,6 +302,7 @@
             <p class="text-gray-400 text-sm">Transaksi akan muncul setelah ada aktivitas keuangan</p>
         </div>
         @endif
+    </div>
     </div>
 </div>
 

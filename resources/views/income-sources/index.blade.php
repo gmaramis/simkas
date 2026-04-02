@@ -1,7 +1,7 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Kelola Sumber Pemasukan - Simkas')
-@section('page-title', 'Kelola Sumber Pemasukan')
+@section('title', 'Jenis Kolekte - Simkas')
+@section('page-title', 'Jenis Kolekte')
 
 @section('content')
 <div class="space-y-6">
@@ -10,13 +10,13 @@
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="text-3xl font-bold mb-2">
-                    <i class="fas fa-list-alt mr-3"></i>Kelola Sumber Pemasukan
+                    <i class="fas fa-list-alt mr-3"></i>Jenis Kolekte
                 </h1>
-                <p class="text-purple-100">Kelola sumber pemasukan gereja secara dinamis</p>
+                <p class="text-purple-100">Tambah, ubah, hapus, dan aktif/nonaktif jenis kolekte (muncul di form pemasukan)</p>
             </div>
             <div class="text-right">
                 <div class="text-2xl font-bold">{{ $incomeSources->total() }}</div>
-                <div class="text-purple-100 text-sm">Total Sumber</div>
+                <div class="text-purple-100 text-sm">Total Jenis</div>
             </div>
         </div>
     </div>
@@ -24,11 +24,16 @@
     <!-- Action Buttons -->
     <div class="bg-white rounded-xl shadow-lg border border-gray-200">
         <div class="p-6">
-            <div class="flex items-center justify-between">
-                <h2 class="text-xl font-bold text-gray-900">Daftar Sumber Pemasukan</h2>
-                <a href="{{ route('income-sources.create') }}" class="bg-purple-500 text-white px-4 py-2 rounded-lg hover:bg-purple-600 transition duration-300 flex items-center">
-                    <i class="fas fa-plus mr-2"></i>Tambah Sumber
-                </a>
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <h2 class="text-xl font-bold text-gray-900">Daftar Jenis Kolekte</h2>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('ibadah.index') }}" class="bg-teal-500 text-white px-4 py-2 rounded-lg hover:bg-teal-600 transition duration-300 flex items-center">
+                        <i class="fas fa-church mr-2"></i>Jenis Ibadah
+                    </a>
+                    <a href="{{ route('income-sources.create') }}" class="bg-purple-500 text-white px-4 py-2 rounded-lg hover:bg-purple-600 transition duration-300 flex items-center">
+                        <i class="fas fa-plus mr-2"></i>Tambah Jenis
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -75,7 +80,7 @@
                                     <i class="fas fa-{{ $incomeSource->is_active ? 'pause' : 'play' }} mr-1"></i>{{ $incomeSource->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                                 </button>
                             </form>
-                            <form action="{{ route('income-sources.destroy', $incomeSource->id) }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus sumber pemasukan ini?')">
+                            <form action="{{ route('income-sources.destroy', $incomeSource->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus jenis kolekte ini? (Tidak bisa jika sudah dipakai di transaksi.)')">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600 transition duration-300">
@@ -94,10 +99,10 @@
             @else
                 <div class="text-center py-12">
                     <i class="fas fa-list-alt text-6xl text-gray-400 mb-4"></i>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">Belum ada sumber pemasukan</h3>
-                    <p class="text-gray-500 mb-4">Mulai dengan menambahkan sumber pemasukan pertama</p>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">Belum ada jenis kolekte</h3>
+                    <p class="text-gray-500 mb-4">Tambahkan jenis pertama untuk dipilih saat input pemasukan</p>
                     <a href="{{ route('income-sources.create') }}" class="bg-purple-500 text-white px-4 py-2 rounded-lg hover:bg-purple-600 transition duration-300 inline-flex items-center">
-                        <i class="fas fa-plus mr-2"></i>Tambah Sumber Pemasukan
+                        <i class="fas fa-plus mr-2"></i>Tambah Jenis Kolekte
                     </a>
                 </div>
             @endif

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Builder;
 
 class ExpenseRequest extends Model
 {
@@ -38,6 +39,9 @@ class ExpenseRequest extends Model
         'realized_at' => 'datetime'
     ];
 
+    /**
+     * Relationships
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -51,5 +55,54 @@ class ExpenseRequest extends Model
     public function reimbursement(): HasOne
     {
         return $this->hasOne(Reimbursement::class);
+    }
+
+    /**
+     * Query Scopes untuk optimasi query
+     */
+    public function scopePending(Builder $query): Builder
+    {
+        return $query->where('status', 'pending');
+    }
+
+    public function scopeApproved(Builder $query): Builder
+    {
+        return $query->where('status', 'approved');
+    }
+
+    public function scopeRejected(Builder $query): Builder
+    {
+        return $query->where('status', 'rejected');
+    }
+
+    public function scopeRealized(Builder $query): Builder
+    {
+        return $query->whereNotNull('realized_at');
+    }
+
+    public function scopeNotRealized(Builder $query): Builder
+    {
+        return $query->whereNull('realized_at');
+    }
+
+    public function scopeWithRelations(Builder $query): Builder
+    {
+        return $query->with(['user', 'pos', 'reimbursement']);
+    }
+
+    public function scopeByUser(Builder $query, ?int $userId): Builder
+    {
+        if ($userId) {
+            $query->where('user_id', $userId);
+        }
+        return $query;
+    }
+
+    public function scopeByPos(Builder $query, ?int $posId): Builder
+    {
+        if ($posId) {
+            $query->where('pos_id', $posId);
+        }
+        return $query;
     }
 }

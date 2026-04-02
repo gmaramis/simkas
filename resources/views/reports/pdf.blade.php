@@ -225,6 +225,7 @@
     </style>
 </head>
 <body>
+    @include('partials.closed-book-report-watermark-pdf')
     <!-- Header -->
     <div class="header">
         <h1>LAPORAN BUKU KAS GEREJA</h1>

@@ -13,23 +13,18 @@ class SetupPermissionSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create setup permissions
+        // Seeder ini dipertahankan untuk kompatibilitas, tapi dibuat idempotent.
         $permissions = [
             'manage-setup',
             'view-setup',
-            'setup-initial-balance'
+            'setup-initial-balance',
         ];
 
         foreach ($permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission]);
+            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
-        // Assign permissions to admin role
-        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+        $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $adminRole->givePermissionTo($permissions);
-
-        // Assign permissions to head pastor role
-        $headPastorRole = Role::firstOrCreate(['name' => 'head-pastor']);
-        $headPastorRole->givePermissionTo(['view-setup', 'setup-initial-balance']);
     }
 }

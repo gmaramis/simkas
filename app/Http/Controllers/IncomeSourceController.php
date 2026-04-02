@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\IncomeSource;
+use App\Models\Pos;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class IncomeSourceController extends Controller
 {
-    public function __construct()
+    /**
+     * Daftar jenis kolekte di transaksi/dashboard di-cache; hapus agar tambah/edit/hapus langsung terlihat.
+     */
+    private function flushIncomeSourceCaches(): void
     {
-        $this->middleware('auth');
-        $this->middleware('permission:manage-income-sources');
+        Cache::forget('active_income_sources');
     }
 
     public function index()
@@ -22,7 +26,8 @@ class IncomeSourceController extends Controller
 
     public function create()
     {
-        return view('income-sources.create');
+        $pos = Pos::where('is_active', true)->orderBy('name')->get();
+        return view('income-sources.create', compact('pos'));
     }
 
     public function store(Request $request)
@@ -30,17 +35,21 @@ class IncomeSourceController extends Controller
         $request->validate([
             'name' => 'required|string|max:255|unique:income_sources,name',
             'description' => 'nullable|string|max:500',
-            'is_active' => 'boolean'
+            'is_active' => 'boolean',
+            'default_pos_id' => 'nullable|exists:pos,id',
         ]);
 
         IncomeSource::create([
             'name' => $request->name,
             'description' => $request->description,
-            'is_active' => $request->has('is_active')
+            'is_active' => $request->has('is_active'),
+            'default_pos_id' => $request->default_pos_id,
         ]);
 
+        $this->flushIncomeSourceCaches();
+
         return redirect()->route('income-sources.index')
-            ->with('success', 'Sumber pemasukan berhasil ditambahkan!');
+            ->with('success', 'Jenis kolekte berhasil ditambahkan!');
     }
 
     public function show($id)
@@ -52,7 +61,8 @@ class IncomeSourceController extends Controller
     public function edit($id)
     {
         $incomeSource = IncomeSource::findOrFail($id);
-        return view('income-sources.edit', compact('incomeSource'));
+        $pos = Pos::where('is_active', true)->orderBy('name')->get();
+        return view('income-sources.edit', compact('incomeSource', 'pos'));
     }
 
     public function update(Request $request, $id)
@@ -62,17 +72,21 @@ class IncomeSourceController extends Controller
         $request->validate([
             'name' => 'required|string|max:255|unique:income_sources,name,' . $id,
             'description' => 'nullable|string|max:500',
-            'is_active' => 'boolean'
+            'is_active' => 'boolean',
+            'default_pos_id' => 'nullable|exists:pos,id',
         ]);
 
         $incomeSource->update([
             'name' => $request->name,
             'description' => $request->description,
-            'is_active' => $request->has('is_active')
+            'is_active' => $request->has('is_active'),
+            'default_pos_id' => $request->default_pos_id,
         ]);
 
+        $this->flushIncomeSourceCaches();
+
         return redirect()->route('income-sources.index')
-            ->with('success', 'Sumber pemasukan berhasil diperbarui!');
+            ->with('success', 'Jenis kolekte berhasil diperbarui!');
     }
 
     public function destroy($id)
@@ -86,13 +100,15 @@ class IncomeSourceController extends Controller
             
         if ($transactionCount > 0) {
             return redirect()->route('income-sources.index')
-                ->with('error', 'Sumber pemasukan tidak dapat dihapus karena sudah digunakan dalam transaksi!');
+                ->with('error', 'Jenis kolekte tidak dapat dihapus karena sudah dipakai di transaksi.');
         }
 
         $incomeSource->delete();
 
+        $this->flushIncomeSourceCaches();
+
         return redirect()->route('income-sources.index')
-            ->with('success', 'Sumber pemasukan berhasil dihapus!');
+            ->with('success', 'Jenis kolekte berhasil dihapus!');
     }
 
     public function toggleStatus($id)
@@ -102,9 +118,11 @@ class IncomeSourceController extends Controller
             'is_active' => !$incomeSource->is_active
         ]);
 
+        $this->flushIncomeSourceCaches();
+
         $status = $incomeSource->is_active ? 'diaktifkan' : 'dinonaktifkan';
         
         return redirect()->route('income-sources.index')
-            ->with('success', "Sumber pemasukan berhasil {$status}!");
+            ->with('success', "Jenis kolekte berhasil {$status}!");
     }
 }

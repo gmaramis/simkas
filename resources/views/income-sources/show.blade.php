@@ -1,7 +1,7 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Detail Sumber Pemasukan - Simkas')
-@section('page-title', 'Detail Sumber Pemasukan')
+@section('title', 'Detail Jenis Kolekte - Simkas')
+@section('page-title', 'Detail Jenis Kolekte')
 
 @section('content')
 <div class="space-y-6">
@@ -10,7 +10,7 @@
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="text-3xl font-bold mb-2">
-                    <i class="fas fa-info-circle mr-3"></i>Detail Sumber Pemasukan
+                    <i class="fas fa-info-circle mr-3"></i>Detail Jenis Kolekte
                 </h1>
                 <p class="text-purple-100">{{ $incomeSource->name }}</p>
             </div>
@@ -23,7 +23,7 @@
     <!-- Income Source Details -->
     <div class="bg-white rounded-xl shadow-lg border border-gray-200">
         <div class="p-6 border-b border-gray-200">
-            <h2 class="text-2xl font-bold text-gray-900">Informasi Sumber Pemasukan</h2>
+            <h2 class="text-2xl font-bold text-gray-900">Informasi Jenis Kolekte</h2>
         </div>
         <div class="p-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -76,7 +76,7 @@
             <h2 class="text-2xl font-bold text-gray-900 mb-4">Aksi</h2>
             <div class="flex space-x-4">
                 <a href="{{ route('income-sources.edit', $incomeSource->id) }}" class="bg-yellow-500 text-white px-6 py-3 rounded-lg hover:bg-yellow-600 transition duration-300 flex items-center">
-                    <i class="fas fa-edit mr-2"></i>Edit Sumber Pemasukan
+                    <i class="fas fa-edit mr-2"></i>Edit Jenis Kolekte
                 </a>
                 <form action="{{ route('income-sources.toggle-status', $incomeSource->id) }}" method="POST" class="inline">
                     @csrf
@@ -84,7 +84,7 @@
                         <i class="fas fa-{{ $incomeSource->is_active ? 'pause' : 'play' }} mr-2"></i>{{ $incomeSource->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                     </button>
                 </form>
-                <form action="{{ route('income-sources.destroy', $incomeSource->id) }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus sumber pemasukan ini?')">
+                <form action="{{ route('income-sources.destroy', $incomeSource->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus jenis kolekte ini?')">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="bg-red-500 text-white px-6 py-3 rounded-lg hover:bg-red-600 transition duration-300 flex items-center">

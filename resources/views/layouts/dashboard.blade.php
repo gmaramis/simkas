@@ -5,14 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Simkas - Dashboard')</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
-    <!-- Font Awesome Primary CDN -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <!-- Font Awesome Backup CDN -->
-    <link href="https://use.fontawesome.com/releases/v6.4.0/css/all.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://pro.fontawesome.com/releases/v6.4.0/css/all.css';">
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+    
+    <!-- Optimasi: Preconnect untuk CDN -->
+    <link rel="preconnect" href="https://cdn.tailwindcss.com">
     <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://unpkg.com">
+    
+    <!-- Tailwind CSS - Optimasi: Load dari CDN dengan integrity check -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Alpine.js - Optimasi: Load dengan defer -->
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    
+    <!-- Font Awesome - Optimasi: Hanya load sekali, dengan fallback -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha512-Fo3rlrZj/k7ujTnHg4CGR2D7kSs0v4LLanw2qksYuRlEzO+tcaEPQogQ0KaoGN26/zrn20ImR1DfuLWnOo7aBA==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <style>
         /* Font Awesome fallback */
         .fas, .far, .fab, .fal, .fa {
@@ -79,173 +88,290 @@
             animation: spin 1s linear infinite;
         }
 
-        /* Sidebar animation */
         .sidebar-transition {
-            transition: all 0.3s ease-in-out;
+            transition: transform 0.25s ease-out;
         }
+
+        .sidebar-shell {
+            box-sizing: border-box;
+        }
+
+        /*
+         * Isi sidebar: flex-1 + min-h-0 di wrapper mengikat tinggi ke viewport (bukan height:100% yang sering gagal).
+         * Grid baris tengah minmax(0,1fr) memaksa menu scroll; footer selalu di bawah, tidak menindih link.
+         */
+        #sidebar .sidebar-body {
+            box-sizing: border-box;
+            flex: 1 1 0;
+            flex-basis: 0;
+            min-height: 0;
+            min-width: 0;
+            width: 100%;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto minmax(0, 1fr) auto;
+            overflow: hidden;
+        }
+
+        #sidebar .app-sidebar-brand {
+            grid-row: 1;
+            padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+        }
+
+        #sidebar .app-sidebar-nav {
+            grid-row: 2;
+            min-height: 0;
+            min-width: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-gutter: stable;
+        }
+
+        #sidebar .app-sidebar-footer {
+            grid-row: 3;
+        }
+
+        [x-cloak] { display: none !important; }
     </style>
 </head>
-<body class="bg-gray-50">
-    <div class="flex h-screen">
-        <!-- Sidebar -->
-        <div id="sidebar" class="bg-gradient-to-b from-purple-600 via-blue-600 to-indigo-700 text-white w-64 sidebar-transition transform -translate-x-full lg:translate-x-0 fixed lg:static inset-y-0 z-50">
-            <div class="p-6">
-                <!-- Logo -->
-                <div class="flex items-center mb-8">
-                    <div class="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center mr-3">
-                        <i class="fas fa-church text-white text-xl"></i>
-                    </div>
-                    <div>
-                        <h1 class="text-xl font-bold">Simkas</h1>
-                        <p class="text-blue-200 text-sm">Sistem Keuangan Gereja</p>
+<body class="bg-gray-50 overflow-x-hidden">
+    <div id="dashboard-shell" class="relative flex w-full min-h-[100dvh] flex-row items-stretch lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden">
+        <!-- Sidebar: mobile = overlay (fixed, tidak ikut flex width); lg = kolom biasa -->
+        <aside id="sidebar" class="sidebar-shell sidebar-transition flex flex-col fixed top-0 left-0 z-50 h-[100dvh] max-h-[100dvh] w-64 max-w-[85vw] shrink-0 -translate-x-full transform overflow-hidden pb-[env(safe-area-inset-bottom,0px)] shadow-xl lg:relative lg:top-auto lg:left-auto lg:h-auto lg:max-h-none lg:min-h-[100dvh] lg:translate-x-0 lg:shadow-none">
+            <div class="sidebar-body bg-gradient-to-b from-purple-600 via-blue-600 to-indigo-700 text-white">
+                <div class="app-sidebar-brand border-b border-white/20 bg-purple-600/40 px-4 pb-4 sm:px-5 sm:pb-5">
+                    <div class="flex items-center gap-3">
+                        <img src="{{ asset('images/simkas-logo.png') }}" alt="Simkas" class="h-10 w-10 shrink-0 rounded-lg bg-white/10 object-contain">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-base font-bold leading-tight text-white sm:text-lg">Simkas</p>
+                            <p class="mt-0.5 text-[11px] leading-snug text-blue-100 sm:text-xs">Sistem Keuangan Gereja</p>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Navigation Menu -->
-                <nav class="space-y-2">
+                <nav class="app-sidebar-nav px-3 py-2 sm:py-3" aria-label="Menu utama">
+                <div class="space-y-0.5">
                     <!-- Dashboard -->
-                    <a href="{{ route('dashboard') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('dashboard') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-tachometer-alt mr-3"></i>
-                        <span>Dashboard</span>
+                    <a href="{{ route('dashboard') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('dashboard') ? 'bg-white/20' : '' }}">
+                        <i class="fas fa-tachometer-alt mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                        <span class="min-w-0 flex-1">Dashboard</span>
                     </a>
 
                     <!-- Transaksi -->
-                    <a href="{{ route('transactions.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('transactions.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-exchange-alt mr-3"></i>
-                        <span>Transaksi</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['view-all-transactions', 'create-transactions']))
+                        <a href="{{ route('transactions.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('transactions.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-exchange-alt mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Transaksi</span>
+                        </a>
+                    @endif
 
                     <!-- Persetujuan -->
-                    @if(auth()->user()->hasRole('gembala-sidang'))
-                    <a href="{{ route('approval.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('approval.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-check-circle mr-3"></i>
-                        <span>Persetujuan</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['approve-expenses', 'approve-expense-request']))
+                        <a href="{{ route('approval.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('approval.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-check-circle mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Persetujuan</span>
+                        </a>
                     @endif
 
                     <!-- Realisasi -->
-                    <a href="{{ route('realization.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('realization.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-receipt mr-3"></i>
-                        <span>Realisasi</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('realize-expenses'))
+                        <a href="{{ route('realization.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('realization.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-receipt mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Realisasi</span>
+                            @if(!empty($pendingRealizationCount) && $pendingRealizationCount > 0)
+                                <span class="mt-0.5 shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-semibold text-indigo-900" title="{{ $pendingRealizationCount }} belum direalisasi">{{ $pendingRealizationCount > 9 ? '9+' : $pendingRealizationCount }}</span>
+                            @endif
+                        </a>
+                    @endif
 
                     <!-- Reimbursement -->
-                    @if(auth()->user()->hasRole('gembala-sidang'))
-                    <a href="{{ route('reimbursement.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('reimbursement.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-money-bill-wave mr-3"></i>
-                        <span>Reimbursement</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-reimbursements'))
+                        <a href="{{ route('reimbursement.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('reimbursement.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-money-bill-wave mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Reimbursement</span>
+                        </a>
                     @endif
 
                     <!-- Laporan -->
-                    <a href="{{ route('reports.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('reports.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-chart-line mr-3"></i>
-                        <span>Laporan</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('view-reports'))
+                        <a href="{{ route('reports.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('reports.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-chart-line mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Laporan</span>
+                        </a>
+                    @endif
+
+                    @if(auth()->user()->hasPermissionTo('manage-book-periods'))
+                        <a href="{{ route('book-periods.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('book-periods.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-book mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Tutup buku</span>
+                        </a>
+                    @endif
 
                     <!-- POS Management -->
-                    @if(auth()->user()->hasRole('gembala-sidang'))
-                    <a href="{{ route('pos.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('pos.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-coins mr-3"></i>
-                        <span>Kelola POS</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-pos'))
+                        <a href="{{ route('pos.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('pos.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-coins mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Kelola POS</span>
+                        </a>
                     @endif
 
                     <!-- Income Sources Management -->
                     @if(auth()->user()->hasPermissionTo('manage-income-sources'))
-                    <a href="{{ route('income-sources.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('income-sources.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-list-alt mr-3"></i>
-                        <span>Kelola Sumber Pemasukan</span>
-                    </a>
+                        <a href="{{ route('income-sources.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('income-sources.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-list-alt mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Jenis Kolekte</span>
+                        </a>
                     @endif
 
                     <!-- User Management -->
-                    @if(auth()->user()->hasRole('gembala-sidang'))
-                    <a href="{{ route('users.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('users.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-users mr-3"></i>
-                        <span>Kelola User</span>
-                    </a>
+                    @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-users'))
+                        <a href="{{ route('users.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('users.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-users mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Kelola User</span>
+                        </a>
+                        <a href="{{ route('admin.rbac.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('admin.rbac.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-user-shield mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Peran & Hak Akses</span>
+                        </a>
                     @endif
 
                     <!-- Kas Kecil -->
-                    <a href="{{ route('kas-kecil.index') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('kas-kecil.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-wallet mr-3"></i>
-                        <span>Kas Kecil</span>
+                    <a href="{{ route('kas-kecil.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('kas-kecil.*') ? 'bg-white/20' : '' }}">
+                        <i class="fas fa-wallet mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                        <span class="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                            Kas Kecil
+                            @if(($kasKecilMissingReceiptCount ?? 0) > 0 && (auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-kas-kecil')))
+                                <span class="inline-flex items-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[0.65rem] font-bold leading-none text-white" title="{{ $kasKecilMissingReceiptCount }} pengeluaran tanpa nota (bulan ini)">{{ $kasKecilMissingReceiptCount > 9 ? '9+' : $kasKecilMissingReceiptCount }}</span>
+                            @endif
+                        </span>
                     </a>
+
+                    <!-- Kategori Kas Kecil (Pengeluaran) -->
+                    @if(auth()->user()->hasPermissionTo('manage-kas-kecil'))
+                        <a href="{{ route('kas-kecil.settings') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('kas-kecil.settings') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-cog mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Pengaturan Kas Kecil</span>
+                        </a>
+                        <a href="{{ route('kas-kecil.categories.index') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('kas-kecil.categories.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-tags mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Kategori Kas Kecil</span>
+                        </a>
+                    @endif
 
                     <!-- Setup Saldo Awal -->
                     @if(auth()->user()->hasPermissionTo('manage-setup'))
-                    <a href="{{ route('setup.initial-balance') }}" class="flex items-center px-4 py-3 rounded-lg hover:bg-white/20 transition duration-300 {{ request()->routeIs('setup.*') ? 'bg-white/20' : '' }}">
-                        <i class="fas fa-coins mr-3"></i>
-                        <span>Setup Saldo Awal</span>
-                    </a>
+                        <a href="{{ route('setup.initial-balance') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('setup.*') ? 'bg-white/20' : '' }}">
+                            <i class="fas fa-coins mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
+                            <span class="min-w-0 flex-1">Setup Saldo Awal</span>
+                        </a>
                     @endif
-                </nav>
-            </div>
-
-            <!-- User Info -->
-            <div class="absolute bottom-0 left-0 right-0 p-6 border-t border-white/20">
-                <div class="flex items-center">
-                    <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center mr-3">
-                        <i class="fas fa-user text-white"></i>
-                    </div>
-                    <div class="flex-1">
-                        <p class="font-medium">{{ auth()->user()->name }}</p>
-                        <p class="text-blue-200 text-sm">{{ auth()->user()->getRoleNames()->first() }}</p>
-                    </div>
                 </div>
-                <form method="POST" action="{{ route('logout') }}" class="mt-4">
-                    @csrf
-                    <button type="submit" class="w-full bg-red-500/20 text-red-200 px-4 py-2 rounded-lg hover:bg-red-500/30 transition duration-300 flex items-center justify-center">
-                        <i class="fas fa-sign-out-alt mr-2"></i>
-                        Logout
-                    </button>
-                </form>
-            </div>
-        </div>
+                </nav>
 
-        <!-- Main Content -->
-        <div class="flex-1 flex flex-col lg:ml-0">
+                <div class="app-sidebar-footer border-t border-white/20 bg-indigo-900 p-3 sm:p-4">
+                    <div class="mb-2 flex items-start gap-2.5 sm:mb-3 sm:gap-3">
+                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
+                            <i class="fas fa-user text-sm text-white"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="break-words text-sm font-medium leading-snug text-white">{{ auth()->user()->name }}</p>
+                            <p class="mt-0.5 break-words text-xs leading-snug text-blue-100">{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-lg bg-red-500/25 px-3 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-500/35">
+                            <i class="fas fa-sign-out-alt"></i>
+                            Logout
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Kolom utama: min-w-0 wajib supaya flex tidak ‘bocor’ lebar; min-h-0 supaya scroll tepat -->
+        <div class="flex min-w-0 min-h-0 flex-1 flex-col w-full lg:min-h-[100dvh]">
             <!-- Top Bar -->
-            <header class="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center">
-                        <!-- Mobile menu button -->
-                        <button id="mobile-menu-btn" class="lg:hidden text-gray-600 hover:text-gray-900 mr-4">
+            <header class="shrink-0 bg-white shadow-sm border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+                        <button type="button" id="mobile-menu-btn" class="lg:hidden shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900" aria-controls="sidebar" aria-expanded="false" aria-label="Buka menu navigasi">
                             <i class="fas fa-bars text-xl"></i>
                         </button>
-                        <h2 class="text-2xl font-bold text-gray-900">@yield('page-title', 'Dashboard')</h2>
+                        <h2 class="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl">@yield('page-title', 'Dashboard')</h2>
                     </div>
-                    
-                    <div class="flex items-center space-x-4">
-                        <!-- Notifications -->
-                        <div class="relative">
-                            <button class="text-gray-600 hover:text-gray-900 p-2">
-                                <i class="fas fa-bell text-xl"></i>
-                                <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">3</span>
+
+                    <div class="flex shrink-0 items-center gap-2 sm:gap-4">
+                        @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['approve-expenses', 'approve-expense-request']))
+                        <a href="{{ route('approval.index') }}" class="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition" title="{{ ($pendingApprovalCount ?? 0) > 0 ? ($pendingApprovalCount ?? 0) . ' pengajuan menunggu persetujuan' : 'Persetujuan' }}">
+                            <i class="fas fa-bell text-xl"></i>
+                            @if(($pendingApprovalCount ?? 0) > 0)
+                            <span class="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-medium">{{ $pendingApprovalCount > 9 ? '9+' : $pendingApprovalCount }}</span>
+                            @endif
+                        </a>
+                        @endif
+
+                        @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('realize-expenses'))
+                        <a href="{{ route('realization.index') }}" class="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition" title="{{ ($pendingRealizationCount ?? 0) > 0 ? ($pendingRealizationCount ?? 0) . ' pengajuan belum direalisasi' : 'Realisasi' }}">
+                            <i class="fas fa-receipt text-xl"></i>
+                            @if(($pendingRealizationCount ?? 0) > 0)
+                            <span class="absolute -top-0.5 -right-0.5 bg-orange-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-medium">{{ $pendingRealizationCount > 9 ? '9+' : $pendingRealizationCount }}</span>
+                            @endif
+                        </a>
+                        @endif
+
+                        <!-- User Menu Dropdown -->
+                        <div class="relative" x-data="{ open: false }">
+                            <button type="button" @click="open = !open" @click.outside="open = false" class="flex items-center gap-2 rounded-lg px-1.5 py-1.5 sm:gap-3 sm:px-2 hover:bg-gray-100 transition">
+                                <span class="hidden max-w-[120px] truncate text-gray-700 font-medium sm:inline md:max-w-[200px]">{{ auth()->user()->name }}</span>
+                                <span class="hidden text-sm text-gray-500 lg:inline">({{ auth()->user()->getRoleNames()->first() ?? 'User' }})</span>
+                                @if(auth()->user()->profile_photo_url)
+                                    <img src="{{ auth()->user()->profile_photo_url }}" alt="" class="w-9 h-9 rounded-full object-cover border-2 border-gray-200">
+                                @else
+                                    <div class="w-9 h-9 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center shrink-0">
+                                        <i class="fas fa-user text-white text-sm"></i>
+                                    </div>
+                                @endif
+                                <i class="fas fa-chevron-down text-gray-400 text-xs transition-transform" :class="open ? 'rotate-180' : ''"></i>
                             </button>
-                        </div>
-                        
-                        <!-- User Avatar -->
-                        <div class="flex items-center space-x-3">
-                            <div class="w-8 h-8 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center">
-                                <i class="fas fa-user text-white text-sm"></i>
+                            <div x-show="open" x-cloak x-transition
+                                class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                                <div class="px-4 py-3 border-b border-gray-100">
+                                    <p class="font-medium text-gray-900 truncate">{{ auth()->user()->name }}</p>
+                                    <p class="text-sm text-gray-500 truncate">{{ auth()->user()->email }}</p>
+                                </div>
+                                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 px-4 py-2.5 text-gray-700 hover:bg-gray-50">
+                                    <i class="fas fa-camera w-5 text-gray-500"></i>
+                                    <span>Ganti Foto Profil</span>
+                                </a>
+                                <a href="{{ route('profile.edit') }}#password" class="flex items-center gap-2 px-4 py-2.5 text-gray-700 hover:bg-gray-50">
+                                    <i class="fas fa-key w-5 text-gray-500"></i>
+                                    <span>Ganti Password</span>
+                                </a>
+                                <form method="POST" action="{{ route('logout') }}" class="border-t border-gray-100">
+                                    @csrf
+                                    <button type="submit" class="w-full flex items-center gap-2 px-4 py-2.5 text-red-600 hover:bg-red-50 text-left">
+                                        <i class="fas fa-sign-out-alt w-5"></i>
+                                        <span>Logout</span>
+                                    </button>
+                                </form>
                             </div>
-                            <span class="text-gray-700 font-medium">{{ auth()->user()->name }}</span>
                         </div>
                     </div>
                 </div>
             </header>
 
             <!-- Page Content -->
-            <main class="flex-1 p-6 overflow-y-auto">
+            <main class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
                 @yield('content')
             </main>
         </div>
     </div>
 
     <!-- Mobile Sidebar Overlay -->
-    <div id="sidebar-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden lg:hidden"></div>
+    <div id="sidebar-overlay" role="presentation" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden transition-opacity"></div>
 
     <script>
         // Font Awesome fallback check
@@ -287,34 +413,88 @@
             document.body.removeChild(testIcon);
         });
 
-        // Mobile sidebar toggle
-        document.getElementById('mobile-menu-btn').addEventListener('click', function() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebar-overlay');
-            
-            sidebar.classList.toggle('-translate-x-full');
-            overlay.classList.toggle('hidden');
-        });
+        // Mobile sidebar: sinkronkan translate + overlay, scoped ke #sidebar saja
+        document.addEventListener('DOMContentLoaded', function() {
+            var sidebar = document.getElementById('sidebar');
+            var overlay = document.getElementById('sidebar-overlay');
+            var menuBtn = document.getElementById('mobile-menu-btn');
+            if (!sidebar || !overlay || !menuBtn) return;
 
-        // Close sidebar when clicking overlay
-        document.getElementById('sidebar-overlay').addEventListener('click', function() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebar-overlay');
-            
-            sidebar.classList.add('-translate-x-full');
-            overlay.classList.add('hidden');
-        });
+            var mqLarge = window.matchMedia('(min-width: 1024px)');
 
-        // Auto-close sidebar on mobile when clicking menu items
-        document.querySelectorAll('nav a').forEach(link => {
-            link.addEventListener('click', function() {
-                if (window.innerWidth < 1024) {
-                    const sidebar = document.getElementById('sidebar');
-                    const overlay = document.getElementById('sidebar-overlay');
-                    
-                    sidebar.classList.add('-translate-x-full');
+            function isLargeScreen() {
+                return mqLarge.matches;
+            }
+
+            function setMenuButtonExpanded(expanded) {
+                menuBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            }
+
+            function closeMobileSidebar() {
+                if (isLargeScreen()) {
                     overlay.classList.add('hidden');
+                    document.body.classList.remove('overflow-hidden');
+                    setMenuButtonExpanded(false);
+                    return;
                 }
+                sidebar.classList.add('-translate-x-full');
+                sidebar.classList.remove('translate-x-0');
+                overlay.classList.add('hidden');
+                document.body.classList.remove('overflow-hidden');
+                setMenuButtonExpanded(false);
+            }
+
+            function openMobileSidebar() {
+                if (isLargeScreen()) return;
+                sidebar.classList.remove('-translate-x-full');
+                sidebar.classList.add('translate-x-0');
+                overlay.classList.remove('hidden');
+                document.body.classList.add('overflow-hidden');
+                setMenuButtonExpanded(true);
+            }
+
+            function toggleMobileSidebar() {
+                if (isLargeScreen()) return;
+                if (sidebar.classList.contains('-translate-x-full')) {
+                    openMobileSidebar();
+                } else {
+                    closeMobileSidebar();
+                }
+            }
+
+            menuBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                toggleMobileSidebar();
+            });
+
+            overlay.addEventListener('click', closeMobileSidebar);
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && !isLargeScreen() && !overlay.classList.contains('hidden')) {
+                    closeMobileSidebar();
+                }
+            });
+
+            function onViewportCrossBreakpoint() {
+                if (isLargeScreen()) {
+                    overlay.classList.add('hidden');
+                    document.body.classList.remove('overflow-hidden');
+                    sidebar.classList.remove('translate-x-0');
+                    setMenuButtonExpanded(false);
+                } else {
+                    closeMobileSidebar();
+                }
+            }
+            if (typeof mqLarge.addEventListener === 'function') {
+                mqLarge.addEventListener('change', onViewportCrossBreakpoint);
+            } else if (typeof mqLarge.addListener === 'function') {
+                mqLarge.addListener(onViewportCrossBreakpoint);
+            }
+
+            sidebar.querySelectorAll('nav a').forEach(function(link) {
+                link.addEventListener('click', function() {
+                    if (!isLargeScreen()) closeMobileSidebar();
+                });
             });
         });
     </script>

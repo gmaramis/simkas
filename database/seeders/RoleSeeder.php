@@ -32,11 +32,15 @@ class RoleSeeder extends Seeder
             'manage-reimbursements',
             'view-reports',
             'export-reports',
-            'manage-kas-kecil'
+            'manage-kas-kecil',
+            'manage-book-periods',
+            'manage-setup',
+            'view-setup',
+            'setup-initial-balance'
         ];
 
         foreach ($permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission]);
+            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
         // Assign permissions to roles
@@ -46,14 +50,18 @@ class RoleSeeder extends Seeder
             'view-all-transactions',
             'approve-expenses',
             'manage-reimbursements',
+            'manage-book-periods',
             'view-reports',
-            'export-reports'
+            'export-reports',
+            'view-setup',
+            'setup-initial-balance'
         ]);
 
         $bendahara->givePermissionTo([
             'view-all-transactions',
             'create-transactions',
             'realize-expenses',
+            'manage-book-periods',
             'view-reports',
             'export-reports'
         ]);

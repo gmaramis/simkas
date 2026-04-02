@@ -9,13 +9,13 @@
     <div class="flex items-center justify-between">
         <div>
             <h1 class="text-3xl font-bold text-gray-900">Transaksi Keuangan</h1>
-            <p class="text-gray-600 mt-2">Kelola semua transaksi pemasukan dan pengeluaran gereja</p>
+            <p class="text-gray-600 mt-2">Kelola pemasukan dan pengeluaran. Pengeluaran melalui pengajuan: nominal disetujui = plafon; setelah belanja, selesaikan realisasi (nota + jumlah aktual) di menu Realisasi — selisih lebih murah dikembalikan ke saldo POS.</p>
         </div>
-        <div class="flex space-x-3">
+        <div class="flex flex-wrap gap-3">
             <button onclick="addIncome()" class="bg-gradient-to-r from-green-500 to-green-600 text-white px-6 py-3 rounded-lg hover:from-green-600 hover:to-green-700 transition duration-300 flex items-center shadow-lg">
                 <i class="fas fa-plus mr-2"></i>Tambah Pemasukan
             </button>
-            <button onclick="addExpense()" class="bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-3 rounded-lg hover:from-red-600 hover:to-red-700 transition duration-300 flex items-center shadow-lg">
+            <button onclick="addExpense()" type="button" class="bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-3 rounded-lg hover:from-red-600 hover:to-red-700 transition duration-300 flex items-center shadow-lg">
                 <i class="fas fa-minus mr-2"></i>Ajukan Pengeluaran
             </button>
         </div>
@@ -171,7 +171,16 @@
                             </div>
                             <div>
                                 <p class="font-medium text-gray-900">{{ $transaction->description }}</p>
-                                <p class="text-sm text-gray-500">{{ $transaction->pos->name }} • {{ $transaction->created_at->format('d M Y H:i') }}</p>
+                                <p class="text-sm text-gray-500">
+                                    {{ $transaction->pos->name }}
+                                    @if($transaction->type == 'INCOME' && $transaction->incomeSource)
+                                        • {{ $transaction->incomeSource->name }}
+                                        @if($transaction->ibadah)
+                                            ({{ $transaction->ibadah->name }})
+                                        @endif
+                                    @endif
+                                    • {{ $transaction->created_at->format('d M Y H:i') }}
+                                </p>
                             </div>
                         </div>
                         <div class="text-right">
@@ -306,11 +315,11 @@
                     <i class="fas fa-receipt text-gray-400 text-6xl mb-4"></i>
                     <h3 class="text-lg font-medium text-gray-900 mb-2">Belum ada transaksi</h3>
                     <p class="text-gray-500 mb-6">Mulai dengan menambahkan pemasukan atau mengajukan pengeluaran</p>
-                    <div class="flex justify-center space-x-4">
+                    <div class="flex flex-wrap justify-center gap-4">
                         <button onclick="addIncome()" class="bg-green-500 text-white px-6 py-3 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
                             <i class="fas fa-plus mr-2"></i>Tambah Pemasukan
                         </button>
-                        <button onclick="addExpense()" class="bg-red-500 text-white px-6 py-3 rounded-lg hover:bg-red-600 transition duration-300 flex items-center">
+                        <button onclick="addExpense()" type="button" class="bg-red-500 text-white px-6 py-3 rounded-lg hover:bg-red-600 transition duration-300 flex items-center">
                             <i class="fas fa-minus mr-2"></i>Ajukan Pengeluaran
                         </button>
                     </div>
@@ -329,20 +338,38 @@
         <form id="incomeForm" class="p-6">
             <div class="space-y-4">
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">POS Keuangan</label>
-                    <select name="pos_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Jenis Kolekte</label>
+                    <select name="income_source_id" id="incomeSourceSelect" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">Pilih Jenis Kolekte</option>
+                        @foreach($incomeSources as $source)
+                            <option value="{{ $source->id }}" data-default-pos="{{ $source->default_pos_id ?? '' }}">
+                                {{ $source->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @if(auth()->user()->hasPermissionTo('manage-income-sources'))
+                    <p class="mt-1.5 text-xs text-gray-500">
+                        Kelola daftar jenis (tambah / edit / hapus):
+                        <a href="{{ route('income-sources.index') }}" class="font-medium text-green-700 hover:text-green-900 underline">buka Jenis Kolekte</a>.
+                    </p>
+                    @endif
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Tujuan POS</label>
+                    <select name="pos_id" id="posIdForIncome" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                         <option value="">Pilih POS</option>
                         @foreach($pos as $posItem)
                             <option value="{{ $posItem->id }}">{{ $posItem->name }}</option>
                         @endforeach
                     </select>
+                    <p class="text-xs text-gray-500 mt-1">Otomatis terisi sesuai POS default jenis kolekte (boleh diubah).</p>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Sumber Pemasukan</label>
-                    <select name="income_source_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                        <option value="">Pilih Sumber Pemasukan</option>
-                        @foreach($incomeSources as $source)
-                            <option value="{{ $source->id }}">{{ $source->name }}</option>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Ibadah <span class="text-red-500">*</span></label>
+                    <select name="ibadah_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">Pilih Ibadah</option>
+                        @foreach($ibadah ?? collect() as $i)
+                            <option value="{{ $i->id }}">{{ $i->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -391,13 +418,25 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Jumlah</label>
-                    <input type="text" name="amount" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Masukkan jumlah (contoh: 1,000,000)" id="amountInput">
-                    <input type="hidden" name="amount_numeric" id="amountNumeric">
+                    <input type="text" name="amount" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Masukkan jumlah (contoh: 1,000,000)">
+                    <input type="hidden" name="amount_numeric" value="">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Keterangan Pengeluaran <span class="text-red-500">*</span></label>
                     <textarea name="description" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" rows="3" placeholder="Masukkan keterangan pengeluaran (wajib diisi)"></textarea>
                 </div>
+                @if(isset($kasKecilCategories) && $kasKecilCategories->isNotEmpty())
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Apakah ini termasuk kategori Kas Kecil?</label>
+                    <select name="kas_kecil_category_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option value="">Tidak — pengeluaran dari saldo POS (diajukan di sini)</option>
+                        @foreach($kasKecilCategories as $kkCat)
+                            <option value="{{ $kkCat->id }}">Ya — {{ $kkCat->name }} (akan ditolak di halaman ini)</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1.5 text-xs text-gray-500">Jika pengeluaran Anda sesuai anggaran/rutinitas Kas Kecil, pilih kategori di atas. Sistem hanya menampilkan pemberitahuan penolakan dan tidak menyimpan pengajuan; gunakan menu <strong>Kas Kecil</strong> untuk mengajukan.</p>
+                </div>
+                @endif
             </div>
             <div class="flex justify-end space-x-3 mt-6">
                 <button type="button" onclick="closeModal('expenseModal')" class="px-4 py-2 text-gray-600 hover:text-gray-800">Batal</button>
@@ -416,6 +455,115 @@ function formatNumberWithCommas(value) {
     const numericValue = value.replace(/\D/g, '');
     // Add commas as thousand separators
     return numericValue.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** Notifikasi toast — fixed + z-index pakai inline style (hindari konflik Tailwind fixed vs relative). */
+function showToast(message, type = 'info', duration = 3000, callback = null) {
+    document.querySelectorAll('.toast-notification').forEach(function(t) { t.remove(); });
+
+    const typeConfig = {
+        success: { bar: '#22c55e', icon: 'fa-check-circle', iconBg: 'bg-green-100', iconColor: 'text-green-600', border: 'border-green-200' },
+        error: { bar: '#ef4444', icon: 'fa-exclamation-circle', iconBg: 'bg-red-100', iconColor: 'text-red-600', border: 'border-red-200' },
+        warning: { bar: '#eab308', icon: 'fa-exclamation-triangle', iconBg: 'bg-yellow-100', iconColor: 'text-yellow-600', border: 'border-yellow-200' },
+        info: { bar: '#3b82f6', icon: 'fa-info-circle', iconBg: 'bg-blue-100', iconColor: 'text-blue-600', border: 'border-blue-200' }
+    };
+    const config = typeConfig[type] || typeConfig.info;
+
+    const toast = document.createElement('div');
+    toast.className = 'toast-notification transform transition-all duration-300 ease-in-out translate-x-full opacity-0';
+    toast.setAttribute('role', 'status');
+    toast.style.cssText = 'position:fixed;top:1rem;right:1rem;left:auto;bottom:auto;z-index:99999;max-width:min(24rem,calc(100vw - 2rem));width:100%;pointer-events:auto;';
+
+    const shell = document.createElement('div');
+    shell.className = 'relative rounded-xl shadow-2xl overflow-hidden border ' + config.border + ' bg-white';
+
+    const row = document.createElement('div');
+    row.className = 'p-4 flex items-start space-x-3';
+
+    const iconCol = document.createElement('div');
+    iconCol.className = 'flex-shrink-0';
+    iconCol.innerHTML = '<div class="w-8 h-8 ' + config.iconBg + ' rounded-full flex items-center justify-center"><i class="fas ' + config.icon + ' ' + config.iconColor + ' text-sm"></i></div>';
+
+    const textCol = document.createElement('div');
+    textCol.className = 'flex-1 min-w-0';
+
+    const p = document.createElement('p');
+    p.className = 'text-sm font-medium text-gray-900 whitespace-pre-wrap break-words';
+    p.textContent = message;
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'mt-2 flex items-center flex-wrap gap-2';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'text-gray-500 hover:text-gray-800 text-xs font-medium';
+    closeBtn.innerHTML = '<i class="fas fa-times"></i> Tutup';
+
+    textCol.appendChild(p);
+    btnRow.appendChild(closeBtn);
+    if (callback) {
+        const cbBtn = document.createElement('button');
+        cbBtn.type = 'button';
+        cbBtn.className = 'text-blue-600 hover:text-blue-800 text-xs font-medium';
+        cbBtn.textContent = 'Lanjutkan';
+        cbBtn.addEventListener('click', function() {
+            clearTimeout(toast._timer);
+            removeToast();
+            callback();
+        });
+        btnRow.appendChild(cbBtn);
+    }
+    textCol.appendChild(btnRow);
+
+    row.appendChild(iconCol);
+    row.appendChild(textCol);
+    shell.appendChild(row);
+
+    const progressBar = document.createElement('div');
+    progressBar.className = 'toast-progress h-1 transition-all duration-300 ease-linear';
+    progressBar.style.cssText = 'width:100%;background-color:' + config.bar + ';';
+    shell.appendChild(progressBar);
+
+    toast.appendChild(shell);
+    document.body.appendChild(toast);
+
+    const removeToast = function() {
+        toast.classList.add('translate-x-full', 'opacity-0');
+        setTimeout(function() { if (toast.parentNode) toast.remove(); }, 300);
+    };
+
+    const timer = setTimeout(removeToast, duration);
+    toast._timer = timer;
+
+    closeBtn.addEventListener('click', function() {
+        clearTimeout(toast._timer);
+        removeToast();
+    });
+
+    requestAnimationFrame(function() {
+        toast.classList.remove('translate-x-full', 'opacity-0');
+    });
+    setTimeout(function() { progressBar.style.width = '0%'; }, 150);
+
+    toast.addEventListener('mouseenter', function() {
+        clearTimeout(toast._timer);
+    });
+    toast.addEventListener('mouseleave', function() {
+        toast._timer = setTimeout(removeToast, Math.max(800, duration * 0.4));
+    });
+}
+
+function showTransactionErrorFromPayload(data, fallback) {
+    let msg = fallback;
+    if (data && data.message) {
+        msg = data.message;
+        if (data.errors && typeof data.errors === 'object') {
+            const first = Object.values(data.errors)[0];
+            if (Array.isArray(first) && first[0]) {
+                msg += ' ' + first[0];
+            }
+        }
+    }
+    showToast(msg, 'error', 8000);
 }
 
 // Handle amount input formatting
@@ -449,7 +597,23 @@ document.addEventListener('DOMContentLoaded', function() {
 function addIncome() {
     document.getElementById('incomeModal').classList.remove('hidden');
     document.getElementById('incomeModal').classList.add('flex');
+    applyDefaultPosFromIncomeSource();
 }
+
+function applyDefaultPosFromIncomeSource() {
+    const sourceSelect = document.getElementById('incomeSourceSelect');
+    const posSelect = document.getElementById('posIdForIncome');
+    if (!sourceSelect || !posSelect) return;
+    const opt = sourceSelect.options[sourceSelect.selectedIndex];
+    const def = opt && opt.dataset.defaultPos ? String(opt.dataset.defaultPos) : '';
+    if (def) {
+        posSelect.value = def;
+    } else {
+        posSelect.value = '';
+    }
+}
+
+document.getElementById('incomeSourceSelect')?.addEventListener('change', applyDefaultPosFromIncomeSource);
 
 function addExpense() {
     document.getElementById('expenseModal').classList.remove('hidden');
@@ -479,49 +643,64 @@ function toggleFilter() {
     }
 }
 
+function parseFetchJson(text) {
+    try {
+        return text ? JSON.parse(text) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 // Form submissions
 document.getElementById('incomeForm').addEventListener('submit', function(e) {
     e.preventDefault();
-    
-    // Get numeric value from hidden field
-    const amountNumeric = this.querySelector('input[name="amount_numeric"]').value;
-    console.log('Amount numeric value:', amountNumeric);
-    if (!amountNumeric || parseInt(amountNumeric) < 1) {
-        alert('Jumlah harus lebih dari 0. Nilai: ' + amountNumeric);
+    const formEl = this;
+    const amountNumeric = formEl.querySelector('input[name="amount_numeric"]').value;
+    if (!amountNumeric || parseInt(amountNumeric, 10) < 1) {
+        showToast('Jumlah harus lebih dari 0.', 'warning', 5000);
         return;
     }
-    
-    const formData = new FormData(this);
-    formData.set('amount', amountNumeric); // Use numeric value for submission
-    
-    const submitBtn = this.querySelector('button[type="submit"]');
+
+    const formData = new FormData(formEl);
+    formData.set('amount', amountNumeric);
+
+    const submitBtn = formEl.querySelector('button[type="submit"]');
     const originalText = submitBtn.textContent;
     submitBtn.textContent = 'Menyimpan...';
     submitBtn.disabled = true;
-    
+
     fetch('{{ route("transactions.income") }}', {
         method: 'POST',
         body: formData,
         headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+            'Accept': 'application/json',
         }
     })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert(data.message);
+    .then(function(response) {
+        return response.text().then(function(text) {
+            return { ok: response.ok, status: response.status, data: parseFetchJson(text) };
+        });
+    })
+    .then(function(res) {
+        if (!res.ok) {
+            showTransactionErrorFromPayload(res.data, 'Gagal menyimpan pemasukan (HTTP ' + res.status + ').');
+            return;
+        }
+        if (res.data && res.data.success) {
+            showToast(res.data.message || 'Berhasil disimpan.', 'success', 3000);
             closeModal('incomeModal');
-            this.reset();
-            window.location.reload();
+            formEl.reset();
+            setTimeout(function() { window.location.reload(); }, 1200);
         } else {
-            alert('Terjadi kesalahan: ' + (data.message || 'Unknown error'));
+            showTransactionErrorFromPayload(res.data, 'Terjadi kesalahan saat menyimpan pemasukan.');
         }
     })
-    .catch(error => {
+    .catch(function(error) {
         console.error('Error:', error);
-        alert('Terjadi kesalahan saat menyimpan data');
+        showToast('Terjadi kesalahan jaringan saat menyimpan data.', 'error', 8000);
     })
-    .finally(() => {
+    .finally(function() {
         submitBtn.textContent = originalText;
         submitBtn.disabled = false;
     });
@@ -529,46 +708,53 @@ document.getElementById('incomeForm').addEventListener('submit', function(e) {
 
 document.getElementById('expenseForm').addEventListener('submit', function(e) {
     e.preventDefault();
-    
-    // Get numeric value from hidden field
-    const amountNumeric = this.querySelector('input[name="amount_numeric"]').value;
-    console.log('Amount numeric value:', amountNumeric);
-    if (!amountNumeric || parseInt(amountNumeric) < 1) {
-        alert('Jumlah harus lebih dari 0. Nilai: ' + amountNumeric);
+    const formEl = this;
+    const amountNumeric = formEl.querySelector('input[name="amount_numeric"]').value;
+    if (!amountNumeric || parseInt(amountNumeric, 10) < 1) {
+        showToast('Jumlah harus lebih dari 0.', 'warning', 5000);
         return;
     }
-    
-    const formData = new FormData(this);
-    formData.set('amount', amountNumeric); // Use numeric value for submission
-    
-    const submitBtn = this.querySelector('button[type="submit"]');
+
+    const formData = new FormData(formEl);
+    formData.set('amount', amountNumeric);
+
+    const submitBtn = formEl.querySelector('button[type="submit"]');
     const originalText = submitBtn.textContent;
     submitBtn.textContent = 'Mengirim...';
     submitBtn.disabled = true;
-    
+
     fetch('{{ route("transactions.expense") }}', {
         method: 'POST',
         body: formData,
         headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+            'Accept': 'application/json',
         }
     })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert(data.message);
+    .then(function(response) {
+        return response.text().then(function(text) {
+            return { ok: response.ok, status: response.status, data: parseFetchJson(text) };
+        });
+    })
+    .then(function(res) {
+        if (!res.ok) {
+            showTransactionErrorFromPayload(res.data, 'Pengajuan ditolak (HTTP ' + res.status + ').');
+            return;
+        }
+        if (res.data && res.data.success) {
+            showToast(res.data.message || 'Pengajuan terkirim.', 'success', 3000);
             closeModal('expenseModal');
-            this.reset();
-            window.location.reload();
+            formEl.reset();
+            setTimeout(function() { window.location.reload(); }, 1200);
         } else {
-            alert('Terjadi kesalahan: ' + (data.message || 'Unknown error'));
+            showTransactionErrorFromPayload(res.data, 'Pengajuan tidak dapat diproses.');
         }
     })
-    .catch(error => {
+    .catch(function(error) {
         console.error('Error:', error);
-        alert('Terjadi kesalahan saat mengirim pengajuan');
+        showToast('Terjadi kesalahan jaringan saat mengirim pengajuan.', 'error', 8000);
     })
-    .finally(() => {
+    .finally(function() {
         submitBtn.textContent = originalText;
         submitBtn.disabled = false;
     });

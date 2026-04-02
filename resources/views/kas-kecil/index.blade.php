@@ -131,6 +131,15 @@
         color: white;
         transform: translateY(-1px);
     }
+
+    /* Disabled state untuk tombol aksi */
+    .btn-action:disabled,
+    .btn-action.disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        pointer-events: none;
+        transform: none;
+    }
     
     /* Transaction styles sudah menggunakan Tailwind, tidak perlu custom CSS tambahan */
     
@@ -155,7 +164,7 @@
         <div class="col-12">
             <!-- Header -->
             <div class="kas-kecil-header">
-                <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div>
                         <h4 class="mb-1">
                             <i class="fas fa-wallet me-2"></i>
@@ -163,12 +172,77 @@
                         </h4>
                         <p class="mb-0 opacity-75">Pengelolaan kas kecil untuk biaya operasional gereja</p>
                     </div>
-                    <div class="text-end">
-                        <h5 class="mb-0">Rp {{ number_format($kasKecil->current_balance, 0, ',', '.') }}</h5>
-                        <small class="opacity-75">Saldo Saat Ini</small>
+                    <div class="d-flex align-items-center gap-2 ms-auto">
+                        @if(auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-kas-kecil')))
+                            <a href="{{ route('kas-kecil.settings') }}" class="btn-action text-decoration-none" style="margin:0;">
+                                <i class="fas fa-cog me-1"></i>Pengaturan
+                            </a>
+                        @endif
+                        <div class="text-end">
+                            <h5 class="mb-0">Rp {{ number_format($stats['effective_balance'], 0, ',', '.') }}</h5>
+                            <small class="opacity-75 d-block">Saldo saat ini</small>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            @if(session('success'))
+                <div class="rounded-xl border border-green-200 bg-green-50 text-green-900 px-4 py-3 mb-3 flex items-start gap-2">
+                    <i class="fas fa-check-circle mt-0.5"></i>
+                    <span class="text-sm">{{ session('success') }}</span>
+                </div>
+            @endif
+            @if(session('error'))
+                <div class="rounded-xl border border-red-200 bg-red-50 text-red-900 px-4 py-3 mb-3 flex items-start gap-2">
+                    <i class="fas fa-exclamation-circle mt-0.5"></i>
+                    <span class="text-sm">{{ session('error') }}</span>
+                </div>
+            @endif
+            @if(session('info'))
+                <div class="rounded-xl border border-blue-200 bg-blue-50 text-blue-900 px-4 py-3 mb-3 flex items-start gap-2">
+                    <i class="fas fa-info-circle mt-0.5"></i>
+                    <span class="text-sm">{{ session('info') }}</span>
+                </div>
+            @endif
+
+            @php
+                $bulanIndoKk = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                $kasKecilAlertMonthLabel = $bulanIndoKk[(int) now()->month] . ' ' . now()->year;
+                $kasKecilCanManage = auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-kas-kecil'));
+            @endphp
+            @if(($kasKecilPendingRealizationCount ?? 0) > 0 && $kasKecilCanManage)
+            <div class="rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 via-white to-indigo-50 p-4 shadow-md ring-1 ring-violet-200/60 mb-3">
+                <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                    <div class="flex-shrink-0 d-flex align-items-center justify-content-center rounded-3 bg-violet-200 text-violet-900" style="width: 3rem; height: 3rem;">
+                        <i class="fas fa-hourglass-half"></i>
+                    </div>
+                    <div class="flex-grow-1 min-w-0">
+                        <h3 class="h6 fw-bold text-violet-950 mb-1">Realisasi kas kecil menunggu</h3>
+                        <p class="small text-violet-900 mb-2 mb-md-0">Pengeluaran yang tercatat plafon belum dilengkapi dengan nominal sesuai nota.</p>
+                        <div class="rounded-xl border border-violet-200 bg-white p-3 mt-2">
+                            <p class="mb-0 small text-secondary">Ada <strong>{{ $kasKecilPendingRealizationCount }}</strong> transaksi di <strong>{{ $kasKecilAlertMonthLabel }}</strong> dalam status <strong>menunggu realisasi</strong>. Gunakan tombol <strong>Realisasi</strong> pada baris terkait.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            @endif
+            @if(($kasKecilMissingReceiptCount ?? 0) > 0 && $kasKecilCanManage)
+            <div class="rounded-2xl border-2 border-rose-300 bg-gradient-to-br from-rose-50 via-white to-amber-50 p-4 shadow-md ring-1 ring-rose-200/60 mb-3">
+                <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                    <div class="flex-shrink-0 d-flex align-items-center justify-content-center rounded-3 bg-rose-200 text-rose-900" style="width: 3rem; height: 3rem;">
+                        <i class="fas fa-bullhorn"></i>
+                    </div>
+                    <div class="flex-grow-1 min-w-0">
+                        <h3 class="h6 fw-bold text-rose-950 mb-1">Perhatian utama — dokumentasi kas kecil</h3>
+                        <p class="small text-rose-900 mb-2 mb-md-0" style="--bs-text-opacity: .85;">Prioritas untuk tim yang mencatat pengeluaran operasional: lampirkan nota dan sesuaikan nominal agar saldo sesuai fakta.</p>
+                        <div class="rounded-xl border border-rose-200 bg-white p-3 mt-2">
+                            <p class="fw-semibold text-dark mb-1 small text-uppercase text-muted">Bukti pembelian belum dilampirkan</p>
+                            <p class="mb-0 small text-secondary" style="line-height: 1.5;">Ada <strong>{{ $kasKecilMissingReceiptCount }}</strong> pengeluaran di <strong>{{ $kasKecilAlertMonthLabel }}</strong> yang belum memiliki lampiran nota. <strong>Ubah transaksi</strong> yang bersangkutan di bawah, unggah bukti, dan <strong>sesuaikan nominal sesuai nota</strong> bila perlu.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            @endif
             
             <!-- Stats Cards - Compact -->
             <div class="stats-grid">
@@ -179,7 +253,7 @@
                         </div>
                         <div class="stat-info">
                             <div class="stat-value">Rp {{ number_format($stats['current_balance'], 0, ',', '.') }}</div>
-                            <div class="stat-label">Saldo Kas Kecil</div>
+                            <div class="stat-label">Saldo kas kecil</div>
                         </div>
                     </div>
                 </div>
@@ -205,30 +279,29 @@
                         </div>
                     </div>
                 </div>
-                <div class="stat-card pending">
-                    <div class="stat-content">
-                        <div class="stat-icon pending">
-                            <i class="fas fa-clock"></i>
-                        </div>
-                        <div class="stat-info">
-                            <div class="stat-value">{{ $stats['pending_transactions'] }}</div>
-                            <div class="stat-label">Menunggu Persetujuan</div>
-                        </div>
-                    </div>
-                </div>
             </div>
             
             <!-- Action Buttons -->
+            @php
+                $canAddExpense = (float) ($stats['effective_balance'] ?? $kasKecil->current_balance) > 0;
+            @endphp
             <div class="action-card">
                 <h6 class="mb-2">
                     <i class="fas fa-tools me-2"></i>
                     Aksi Kas Kecil
                 </h6>
                 <div class="d-flex flex-wrap">
-                    <a href="{{ route('kas-kecil.create') }}" class="btn-action">
-                        <i class="fas fa-plus me-1"></i>
-                        Tambah Transaksi
-                    </a>
+                    @if($canAddExpense)
+                        <a href="{{ route('kas-kecil.create') }}" class="btn-action">
+                            <i class="fas fa-plus me-1"></i>
+                            Tambah Transaksi
+                        </a>
+                    @else
+                        <button type="button" class="btn-action" disabled title="Saldo kas kecil masih kosong. Silakan transfer dulu dari persembahan.">
+                            <i class="fas fa-plus me-1"></i>
+                            Tambah Transaksi
+                        </button>
+                    @endif
                     <button type="button" class="btn-action" onclick="if(typeof openTransferModal === 'function') { openTransferModal(); } else { alert('Fungsi belum dimuat. Silakan refresh halaman.'); } return false;">
                         <i class="fas fa-exchange-alt me-1"></i>
                         Transfer dari Persembahan
@@ -251,6 +324,11 @@
                         <i class="fas fa-list mr-2 text-purple-600"></i>
                         Transaksi Terbaru
                     </h6>
+                    <p class="mt-2 text-xs text-gray-500 leading-relaxed">
+                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">Ada bukti</span> pengeluaran sudah punya lampiran nota.
+                        <span class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-900 ms-1">Menunggu realisasi</span> plafon tercatat; nominal &amp; nota dilengkapi lewat tombol Realisasi.
+                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900 ms-1">Belum bukti</span> pengeluaran bulan berjalan tanpa file (sebaiknya dilengkapi).
+                    </p>
                 </div>
                 <div class="p-6">
                     @if($transactions->count() > 0)
@@ -261,18 +339,63 @@
                                     <!-- Left Side - Main Info -->
                                     <div class="flex-1">
                                         <!-- Type & Category -->
-                                        <div class="flex items-center gap-3 mb-2">
+                                        @php
+                                            $hasReceipt = !empty($transaction->receipt_path);
+                                            $expenseDebitNeedsProof = $transaction->transaction_type === 'expense' && $transaction->type === 'debit';
+                                            $pendingKkRealization = $transaction->isPendingKasKecilRealization();
+                                        @endphp
+                                        <div class="flex flex-wrap items-center gap-2 mb-2">
                                             <span class="px-3 py-1 rounded-full text-xs font-semibold {{ $transaction->type === 'debit' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700' }}">
                                                 {{ $transaction->type_label }}
                                             </span>
                                             <span class="text-sm text-gray-600">{{ $transaction->transaction_type_label }}</span>
+                                            @if($pendingKkRealization)
+                                                <span class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-[0.7rem] font-semibold text-violet-950 ring-1 ring-violet-200" title="Lengkapi lewat Realisasi">
+                                                    <i class="fas fa-hourglass-half text-[0.65rem]"></i>
+                                                    Menunggu realisasi
+                                                </span>
+                                            @elseif($expenseDebitNeedsProof)
+                                                @if($hasReceipt)
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[0.7rem] font-semibold text-emerald-900" title="Nota / bukti sudah diunggah">
+                                                        <svg class="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                                        Ada bukti
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[0.7rem] font-semibold text-amber-950 ring-1 ring-amber-200" title="Unggah nota lewat Edit">
+                                                        <svg class="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                                        Belum ada bukti
+                                                    </span>
+                                                @endif
+                                            @elseif($hasReceipt)
+                                                <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[0.7rem] font-medium text-slate-700" title="File lampiran tersimpan">
+                                                    <svg class="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+                                                    Ada lampiran
+                                                </span>
+                                            @endif
                                         </div>
+                                        @if($hasReceipt)
+                                        <div class="mb-2">
+                                            <a href="{{ Storage::url($transaction->receipt_path) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                                                <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                                Lihat file bukti
+                                            </a>
+                                        </div>
+                                        @endif
                                         
                                         <!-- Description -->
                                         <div class="font-medium text-gray-900 mb-1">{{ $transaction->description }}</div>
+
+                                        @if($transaction->transaction_type === 'expense' && ($transaction->category || $transaction->subcategory))
+                                            <div class="text-sm text-gray-600">
+                                                <i class="fas fa-tags mr-1"></i>
+                                                {{ $transaction->category?->name ?? '-' }}
+                                                <span class="text-gray-400 mx-1">/</span>
+                                                {{ $transaction->subcategory?->name ?? '-' }}
+                                            </div>
+                                        @endif
                                         
                                         <!-- Date & Amount Row -->
-                                        <div class="flex items-center gap-4 mt-2">
+                                        <div class="flex flex-wrap items-center gap-4 mt-2">
                                             <span class="text-sm text-gray-500">
                                                 <i class="fas fa-calendar mr-1"></i>
                                                 {{ \Carbon\Carbon::parse($transaction->transaction_date)->format('d M Y') }}
@@ -280,58 +403,64 @@
                                             <span class="text-sm font-semibold {{ $transaction->type === 'debit' ? 'text-red-600' : 'text-green-600' }}">
                                                 {{ $transaction->type === 'debit' ? '-' : '+' }}Rp {{ number_format($transaction->amount, 0, ',', '.') }}
                                             </span>
+                                            @if($pendingKkRealization)
+                                                <span class="text-xs text-violet-700 font-medium">Plafon — selesaikan di Realisasi</span>
+                                            @endif
                                         </div>
                                     </div>
                                     
                                     <!-- Right Side - Balance & Actions -->
-                                    <div class="flex items-start gap-4">
-                                        <!-- Saldo Setelah -->
-                                        <div class="text-right">
-                                            <div class="text-xs text-gray-500 mb-1">Saldo Setelah</div>
+                                    <div class="flex flex-col gap-3 w-full min-w-0 sm:w-auto sm:flex-row sm:items-start sm:gap-4">
+                                        @php
+                                            $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
+                                            $isPastMonth = $transactionDate->lt(now()->startOfMonth());
+                                        @endphp
+                                        <!-- Saldo berjalan setelah transaksi ini (urutan tanggal & waktu input) -->
+                                        <div class="text-right sm:max-w-[9rem] shrink-0">
+                                            <div class="text-xs text-gray-500 mb-1">Saldo berjalan</div>
                                             <div class="font-semibold text-gray-900">Rp {{ number_format($transaction->balance_after, 0, ',', '.') }}</div>
                                         </div>
                                         
-                                        <!-- Status & Actions -->
-                                        <div class="flex items-center gap-2">
-                                            @php
-                                                $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
-                                                $isPastMonth = $transactionDate->lt(now()->startOfMonth());
-                                                $canManage = !$isPastMonth && !$transaction->is_approved;
-                                            @endphp
-                                            
-                                            @if(!$transaction->is_approved)
-                                                <span class="px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">
-                                                    Menunggu
+                                        <!-- Aksi -->
+                                        <div class="flex flex-col items-stretch gap-2 min-w-0 sm:items-end sm:shrink-0">
+                                            @if($isPastMonth)
+                                                <span class="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-medium self-end" title="Transaksi dari bulan yang sudah lewat tidak dapat diubah dari sini">
+                                                    <i class="fas fa-lock mr-1"></i>Bulan lalu
                                                 </span>
-                                                @if($isPastMonth)
-                                                    <span class="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-medium" title="Transaksi dari bulan yang sudah lewat tidak dapat dikelola">
-                                                        <i class="fas fa-lock mr-1"></i>Bulan Lalu
-                                                    </span>
-                                                @elseif(auth()->user()->hasRole('gembala-sidang'))
-                                                    <div class="flex gap-1">
-                                                        <form method="POST" action="{{ route('kas-kecil.approve', $transaction->id) }}" class="inline">
-                                                            @csrf
-                                                            <button type="submit" class="p-1.5 bg-green-500 text-white rounded hover:bg-green-600 transition" title="Setujui">
-                                                                <i class="fas fa-check text-xs"></i>
-                                                            </button>
-                                                        </form>
-                                                        <form method="POST" action="{{ route('kas-kecil.reject', $transaction->id) }}" class="inline">
-                                                            @csrf
-                                                            <button type="submit" class="p-1.5 bg-red-500 text-white rounded hover:bg-red-600 transition" title="Tolak">
-                                                                <i class="fas fa-times text-xs"></i>
-                                                            </button>
-                                                        </form>
-                                                    </div>
-                                                @endif
                                             @else
-                                                <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">
-                                                    Disetujui
-                                                </span>
-                                                @if($isPastMonth)
-                                                    <span class="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-medium" title="Transaksi dari bulan yang sudah lewat">
-                                                        <i class="fas fa-calendar-minus mr-1"></i>{{ $transactionDate->format('M Y') }}
-                                                    </span>
-                                                @endif
+                                                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                    @if($pendingKkRealization)
+                                                        <a href="{{ route('kas-kecil.realize', $transaction->id) }}"
+                                                           class="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-violet-600 px-3 text-white text-xs font-semibold shadow-sm transition hover:bg-violet-700"
+                                                           title="Realisasi">
+                                                            <i class="fas fa-receipt mr-1.5"></i>Realisasi
+                                                        </a>
+                                                    @endif
+                                                    <a href="{{ route('kas-kecil.edit', $transaction->id) }}"
+                                                       class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm transition hover:bg-blue-700"
+                                                       title="{{ $pendingKkRealization ? 'Detail / alur realisasi' : 'Edit' }}">
+                                                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125"/></svg>
+                                                    </a>
+                                                    <form method="POST"
+                                                          action="{{ route('kas-kecil.destroy', $transaction->id) }}"
+                                                          class="inline shrink-0"
+                                                          onsubmit="return confirm('Hapus transaksi ini?');">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit"
+                                                                class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white shadow-sm transition hover:bg-red-700"
+                                                                title="Hapus">
+                                                            <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>
+                                                        </button>
+                                                    </form>
+                                                    @if(!$pendingKkRealization)
+                                                    <button type="button" onclick="openAdjustmentModal({{ $transaction->id }}, @json($transaction->reference_number), {{ $transaction->amount }}, @json($transaction->description), @json($transaction->type), {{ $kasKecil->current_balance }})"
+                                                            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-purple-600 text-white shadow-sm transition hover:bg-purple-700"
+                                                            title="Adjustment">
+                                                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+                                                    </button>
+                                                    @endif
+                                                </div>
                                             @endif
                                         </div>
                                     </div>
@@ -349,10 +478,24 @@
                             <i class="fas fa-wallet text-gray-400 text-5xl mb-4"></i>
                             <h5 class="text-gray-700 font-medium mb-2">Belum ada transaksi kas kecil</h5>
                             <p class="text-gray-500 text-sm mb-6">Mulai dengan menambahkan transaksi pertama</p>
-                            <a href="{{ route('kas-kecil.create') }}" class="inline-flex items-center px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition">
-                                <i class="fas fa-plus mr-2"></i>
-                                Tambah Transaksi Pertama
-                            </a>
+                            <div class="flex flex-col items-center gap-3">
+                                @if($canAddExpense)
+                                    <a href="{{ route('kas-kecil.create') }}" class="inline-flex items-center px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition">
+                                        <i class="fas fa-plus mr-2"></i>
+                                        Tambah Transaksi Pertama
+                                    </a>
+                                @else
+                                    <button type="button" class="inline-flex items-center px-4 py-2 bg-purple-600 text-white rounded-lg transition disabled:opacity-60" disabled title="Saldo kas kecil masih kosong. Isi saldo dulu untuk bisa mencatat pengeluaran.">
+                                        <i class="fas fa-plus mr-2"></i>
+                                        Tambah Transaksi Pertama
+                                    </button>
+                                    <button type="button" onclick="openTransferModal()" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">
+                                        <i class="fas fa-exchange-alt mr-2"></i>
+                                        Isi Saldo Pertama (Transfer dari Persembahan)
+                                    </button>
+                                    <p class="text-xs text-gray-500">Pengeluaran kas kecil hanya bisa dibuat jika saldo sudah terisi.</p>
+                                @endif
+                            </div>
                         </div>
                     @endif
                 </div>
@@ -1020,5 +1163,345 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
+
+// Function to close adjustment modal
+window.closeAdjustmentModal = function() {
+    document.getElementById('adjustmentModal').classList.add('hidden');
+    document.getElementById('adjustmentModal').style.display = 'none';
+    document.body.style.overflow = '';
+    document.getElementById('adjustmentForm').reset();
+};
+
+// Close adjustment modal when clicking outside
+document.addEventListener('click', function(e) {
+    const modal = document.getElementById('adjustmentModal');
+    if (modal && e.target === modal) {
+        closeAdjustmentModal();
+    }
+});
+
+// Format adjustment amount input
+document.addEventListener('DOMContentLoaded', function() {
+    const adjustmentAmount = document.getElementById('adjustmentAmount');
+    const adjustmentAmountNumeric = document.getElementById('adjustmentAmountNumeric');
+    const adjustmentForm = document.getElementById('adjustmentForm');
+    
+    if (adjustmentAmount && adjustmentAmountNumeric) {
+        adjustmentAmount.addEventListener('input', function(e) {
+            // Preserve negative sign if exists
+            let value = this.value;
+            const isNegative = value.startsWith('-');
+            
+            // Remove all non-digit characters (termasuk titik dan koma yang sudah ada)
+            let numericValue = value.replace(/[^\d]/g, '');
+            
+            if (numericValue) {
+                // Format dengan titik sebagai pemisah ribuan
+                const formatted = numericValue.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                this.value = isNegative ? '-' + formatted : formatted;
+                
+                // Simpan nilai numeric tanpa format (dengan tanda minus jika ada)
+                // Pastikan nilai numeric selalu berupa string angka murni
+                adjustmentAmountNumeric.value = isNegative ? '-' + numericValue : numericValue;
+                
+                // Update preview
+                updateAdjustmentPreview(parseFloat(numericValue), isNegative);
+            } else {
+                this.value = '';
+                adjustmentAmountNumeric.value = '';
+                document.getElementById('adjustmentPreview').classList.add('hidden');
+            }
+        });
+        
+        // Function to update adjustment preview
+        function updateAdjustmentPreview(amount, isNegative) {
+            const currentBalance = window.currentKasKecilBalanceForAdjustment || 0;
+            const previewDiv = document.getElementById('adjustmentPreview');
+            const newBalanceSpan = document.getElementById('adjustmentNewBalance');
+            const changeSpan = document.getElementById('adjustmentChange');
+            
+            if (amount > 0) {
+                let newBalance;
+                let changeText;
+                let changeColor;
+                
+                if (isNegative) {
+                    newBalance = currentBalance - amount;
+                    changeText = 'Saldo akan berkurang sebesar Rp ' + formatCurrency(amount);
+                    changeColor = 'text-red-600';
+                } else {
+                    newBalance = currentBalance + amount;
+                    changeText = 'Saldo akan bertambah sebesar Rp ' + formatCurrency(amount);
+                    changeColor = 'text-green-600';
+                }
+                
+                newBalanceSpan.textContent = 'Rp ' + formatCurrency(newBalance);
+                changeSpan.textContent = changeText;
+                changeSpan.className = 'font-medium ' + changeColor;
+                previewDiv.classList.remove('hidden');
+            } else {
+                previewDiv.classList.add('hidden');
+            }
+        }
+        
+        // Juga update saat blur untuk memastikan nilai terisi
+        adjustmentAmount.addEventListener('blur', function(e) {
+            let value = this.value;
+            const isNegative = value.startsWith('-');
+            let numericValue = value.replace(/[^\d]/g, '');
+            
+            if (numericValue && numericValue !== '0') {
+                adjustmentAmountNumeric.value = isNegative ? '-' + numericValue : numericValue;
+                updateAdjustmentPreview(parseFloat(numericValue), isNegative);
+            } else {
+                document.getElementById('adjustmentPreview').classList.add('hidden');
+            }
+        });
+        
+        // Ensure numeric value is set on form submit
+        if (adjustmentForm) {
+            adjustmentForm.addEventListener('submit', function(e) {
+                // Pastikan nilai numeric selalu diisi sebelum submit
+                let value = adjustmentAmount.value;
+                const isNegative = value.startsWith('-');
+                
+                // Remove all non-digit characters (termasuk titik dan koma)
+                let numericValue = value.replace(/[^\d]/g, '');
+                
+                if (!numericValue || numericValue === '0') {
+                    e.preventDefault();
+                    alert('Jumlah adjustment harus lebih dari 0');
+                    adjustmentAmount.focus();
+                    return false;
+                }
+                
+                // Pastikan nilai numeric terisi dengan benar (tanpa format titik, hanya angka)
+                const finalNumericValue = isNegative ? '-' + numericValue : numericValue;
+                
+                // Set nilai ke hidden input - PASTIKAN nilai terisi sebelum submit
+                adjustmentAmountNumeric.value = finalNumericValue;
+                
+                // Validasi: pastikan nilai numeric tidak kosong dan valid
+                if (!adjustmentAmountNumeric.value || adjustmentAmountNumeric.value === '0' || adjustmentAmountNumeric.value === '-0') {
+                    e.preventDefault();
+                    alert('Terjadi kesalahan dalam format jumlah. Silakan coba lagi.');
+                    adjustmentAmount.focus();
+                    return false;
+                }
+                
+                // Debug log untuk troubleshooting
+                console.log('=== Adjustment Form Submit ===');
+                console.log('Formatted Amount (display):', adjustmentAmount.value);
+                console.log('Numeric Value (extracted):', numericValue);
+                console.log('Final Numeric Value:', finalNumericValue);
+                console.log('Hidden Input Value:', adjustmentAmountNumeric.value);
+                console.log('Hidden Input Element:', adjustmentAmountNumeric);
+                
+                // Double check: pastikan nilai numeric adalah angka valid
+                const numericCheck = parseFloat(finalNumericValue.replace(/[^\d-]/g, ''));
+                if (isNaN(numericCheck) || numericCheck === 0) {
+                    e.preventDefault();
+                    alert('Jumlah adjustment tidak valid. Silakan coba lagi.');
+                    adjustmentAmount.focus();
+                    return false;
+                }
+                
+                // Final validation: pastikan hidden input benar-benar terisi
+                if (!adjustmentAmountNumeric.value || adjustmentAmountNumeric.value.trim() === '') {
+                    e.preventDefault();
+                    console.error('ERROR: Hidden input is empty!');
+                    alert('Terjadi kesalahan: nilai tidak terisi. Silakan refresh halaman dan coba lagi.');
+                    return false;
+                }
+            });
+        }
+    }
+});
+</script>
+
+<!-- Adjustment Modal -->
+<div id="adjustmentModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black bg-opacity-50">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+        <!-- Modal Header -->
+        <div class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-t-2xl p-6 flex-shrink-0">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-2xl font-bold">Buat Adjustment</h3>
+                    <p class="text-purple-100 mt-1">Koreksi transaksi yang sudah disetujui</p>
+                </div>
+                <button onclick="closeAdjustmentModal()" class="text-white hover:text-purple-200 transition">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal Body -->
+        <form method="POST" id="adjustmentForm" action="" class="flex flex-col flex-1 overflow-hidden">
+            @csrf
+            <input type="hidden" name="adjustment_transaction_id" id="adjustmentTransactionId">
+            
+            <div class="flex-1 overflow-y-auto p-6 bg-gray-50">
+                <!-- Original Transaction Info -->
+                <div class="bg-white rounded-lg p-4 mb-6 border border-gray-200">
+                    <h4 class="font-semibold text-gray-900 mb-3">Informasi Transaksi Asli</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Nomor Referensi:</span>
+                            <span class="font-medium text-gray-900" id="adjustmentReferenceNumber"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Tipe Transaksi:</span>
+                            <span class="font-medium text-gray-900" id="adjustmentOriginalType"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Jumlah Asli:</span>
+                            <span class="font-medium text-gray-900" id="adjustmentOriginalAmount"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Deskripsi:</span>
+                            <span class="font-medium text-gray-900 text-right" id="adjustmentOriginalDescription"></span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Current Balance Info -->
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-semibold text-gray-700">Saldo Kas Kecil Saat Ini:</span>
+                        <span class="text-lg font-bold text-blue-600" id="adjustmentCurrentBalance"></span>
+                    </div>
+                </div>
+
+                <!-- Adjustment Amount -->
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-money-bill-wave mr-2 text-green-600"></i>
+                        Jumlah Adjustment <span class="text-red-500">*</span>
+                    </label>
+                    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-3">
+                        <p class="text-sm text-yellow-800 mb-2">
+                            <i class="fas fa-info-circle mr-2"></i>
+                            <strong>Cara Kerja Adjustment:</strong>
+                        </p>
+                        <ul class="text-sm text-yellow-800 space-y-1 ml-6 list-disc">
+                            <li><strong>Nilai Positif</strong> = Menambah saldo kas kecil (untuk koreksi jika transaksi debit terlalu besar atau credit terlalu kecil)</li>
+                            <li><strong>Nilai Negatif</strong> = Mengurangi saldo kas kecil (untuk koreksi jika transaksi debit terlalu kecil atau credit terlalu besar)</li>
+                        </ul>
+                        <div class="mt-3 pt-3 border-t border-yellow-300">
+                            <p class="text-xs text-yellow-700">
+                                <strong>Contoh:</strong> Jika transaksi pengeluaran (debit) seharusnya Rp 100.000 tapi terinput Rp 300.000, 
+                                masukkan <strong>-200.000</strong> untuk mengoreksi.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="relative">
+                        <input type="text" 
+                               name="adjustment_amount" 
+                               id="adjustmentAmount"
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                               placeholder="0"
+                               required>
+                        <input type="hidden" name="adjustment_amount_numeric" id="adjustmentAmountNumeric">
+                        <div class="absolute inset-y-0 right-0 flex items-center pr-4">
+                            <span class="text-gray-500 font-medium">Rp</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Gunakan tanda minus (-) di depan angka untuk mengurangi saldo</p>
+                    
+                    <!-- Preview Saldo Setelah Adjustment -->
+                    <div id="adjustmentPreview" class="hidden mt-4 bg-green-50 border border-green-200 rounded-lg p-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-semibold text-gray-700">Saldo Setelah Adjustment:</span>
+                            <span class="text-lg font-bold text-green-600" id="adjustmentNewBalance">-</span>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-600">
+                            <span id="adjustmentChange" class="font-medium"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Adjustment Description -->
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-align-left mr-2 text-purple-600"></i>
+                        Keterangan Adjustment <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" 
+                           name="adjustment_description" 
+                           class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                           placeholder="Contoh: Koreksi jumlah yang salah input"
+                           required>
+                </div>
+
+                <!-- Adjustment Notes -->
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-sticky-note mr-2 text-yellow-600"></i>
+                        Catatan (Opsional)
+                    </label>
+                    <textarea name="adjustment_notes" 
+                              rows="3"
+                              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                              placeholder="Tambahkan catatan tambahan jika diperlukan"></textarea>
+                </div>
+
+                <!-- Adjustment Date -->
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-calendar-alt mr-2 text-blue-600"></i>
+                        Tanggal Adjustment <span class="text-red-500">*</span>
+                    </label>
+                    <input type="date" 
+                           name="adjustment_date" 
+                           value="{{ now()->format('Y-m-d') }}"
+                           min="{{ now()->startOfMonth()->format('Y-m-d') }}"
+                           max="{{ now()->endOfMonth()->format('Y-m-d') }}"
+                           class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                           required>
+                    <p class="text-xs text-gray-500 mt-1">Hanya bisa membuat adjustment untuk bulan berjalan</p>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-6 bg-white border-t border-gray-200 flex items-center justify-between">
+                <button type="button" onclick="closeAdjustmentModal()" class="px-6 py-3 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                    Batal
+                </button>
+                <button type="submit" id="submitAdjustmentBtn" class="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-lg hover:from-purple-700 hover:to-indigo-700 transition font-semibold">
+                    <i class="fas fa-save mr-2"></i>Buat Adjustment
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// Override openAdjustmentModal function to set form action
+window.openAdjustmentModal = function(transactionId, referenceNumber, originalAmount, originalDescription, originalType, currentBalance) {
+    document.getElementById('adjustmentTransactionId').value = transactionId;
+    document.getElementById('adjustmentReferenceNumber').textContent = referenceNumber;
+    
+    // Set type label
+    const typeLabel = originalType === 'debit' ? 'Pengeluaran (Debit)' : 'Pemasukan (Credit)';
+    const typeColor = originalType === 'debit' ? 'text-red-600' : 'text-green-600';
+    document.getElementById('adjustmentOriginalType').innerHTML = '<span class="' + typeColor + ' font-semibold">' + typeLabel + '</span>';
+    
+    document.getElementById('adjustmentOriginalAmount').textContent = 'Rp ' + formatCurrency(originalAmount);
+    document.getElementById('adjustmentOriginalDescription').textContent = originalDescription;
+    document.getElementById('adjustmentCurrentBalance').textContent = 'Rp ' + formatCurrency(currentBalance);
+    
+    // Store current balance for preview calculation
+    window.currentKasKecilBalanceForAdjustment = currentBalance;
+    
+    document.getElementById('adjustmentForm').action = '{{ url("kas-kecil") }}/' + transactionId + '/adjustment';
+    document.getElementById('adjustmentModal').classList.remove('hidden');
+    document.getElementById('adjustmentModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    
+    // Reset preview
+    document.getElementById('adjustmentPreview').classList.add('hidden');
+    document.getElementById('adjustmentAmount').value = '';
+    document.getElementById('adjustmentAmountNumeric').value = '';
+};
 </script>
 @endsection

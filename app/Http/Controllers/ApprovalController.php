@@ -6,88 +6,163 @@ use Illuminate\Http\Request;
 use App\Models\ExpenseRequest;
 use App\Models\Transaction;
 use App\Models\Pos;
+use App\Services\BookPeriodService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Cache;
 
 class ApprovalController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $pendingRequests = ExpenseRequest::with(['user', 'pos'])
-            ->where('status', 'pending')
-            ->orderBy('created_at', 'desc')
-            ->get();
-            
-        $approvedRequests = ExpenseRequest::with(['user', 'pos'])
-            ->where('status', 'approved')
-            ->orderBy('approved_at', 'desc')
-            ->limit(10)
-            ->get();
-            
-        $rejectedRequests = ExpenseRequest::with(['user', 'pos'])
-            ->where('status', 'rejected')
-            ->orderBy('rejected_at', 'desc')
-            ->limit(10)
-            ->get();
+        $posId = $request->filled('pos_id') ? (int) $request->pos_id : null;
+        $dateFrom = $request->get('date_from');
+        $dateTo = $request->get('date_to');
+        $perPage = (int) $request->get('per_page', 15);
+        $perPage = max(5, min(50, $perPage));
 
-        return view('approval.index', compact('pendingRequests', 'approvedRequests', 'rejectedRequests'));
+        if ($dateFrom && $dateTo && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
+        $pendingRequests = ExpenseRequest::withRelations()
+            ->pending()
+            ->tap(fn (Builder $q) => $this->applyApprovalListFilters($q, $posId, $dateFrom, $dateTo))
+            ->orderBy('created_at', 'desc')
+            ->paginate($perPage, ['*'], 'pending_page')
+            ->withQueryString();
+
+        $approvedRequests = ExpenseRequest::withRelations()
+            ->approved()
+            ->tap(fn (Builder $q) => $this->applyApprovalListFilters($q, $posId, $dateFrom, $dateTo))
+            ->orderBy('approved_at', 'desc')
+            ->paginate($perPage, ['*'], 'approved_page')
+            ->withQueryString();
+
+        $rejectedRequests = ExpenseRequest::withRelations()
+            ->rejected()
+            ->tap(fn (Builder $q) => $this->applyApprovalListFilters($q, $posId, $dateFrom, $dateTo))
+            ->orderBy('rejected_at', 'desc')
+            ->paginate($perPage, ['*'], 'rejected_page')
+            ->withQueryString();
+
+        $posList = Pos::query()->active()->orderBy('name')->get();
+
+        return view('approval.index', compact(
+            'pendingRequests',
+            'approvedRequests',
+            'rejectedRequests',
+            'posList',
+            'posId',
+            'dateFrom',
+            'dateTo',
+            'perPage'
+        ));
+    }
+
+    /**
+     * Filter berdasarkan POS dan tanggal pengajuan (created_at).
+     */
+    protected function applyApprovalListFilters(Builder $query, ?int $posId, mixed $dateFrom, mixed $dateTo): void
+    {
+        $query->byPos($posId);
+        if ($dateFrom) {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
     }
 
     public function approve(Request $request, $id)
     {
-        $expenseRequest = ExpenseRequest::findOrFail($id);
-        
+        $expenseRequest = ExpenseRequest::whereKey($id)->firstOrFail();
+
         if ($expenseRequest->status !== 'pending') {
             return response()->json([
                 'success' => false,
-                'message' => 'Pengajuan sudah diproses sebelumnya'
-            ]);
+                'message' => 'Pengajuan sudah diproses sebelumnya',
+            ], 422);
         }
+
+        $pos = Pos::whereKey($expenseRequest->pos_id)->firstOrFail();
+
+        if ((float) $pos->current_balance < (float) $expenseRequest->amount) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+            ], 422);
+        }
+
+        BookPeriodService::ensureGeneralOpen($expenseRequest->created_at);
 
         DB::beginTransaction();
         try {
-            // Update expense request
+            $expenseRequest = ExpenseRequest::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if ($expenseRequest->status !== 'pending') {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pengajuan sudah diproses sebelumnya',
+                ], 422);
+            }
+
+            $pos = Pos::whereKey($expenseRequest->pos_id)->lockForUpdate()->firstOrFail();
+
+            if ((float) $pos->current_balance < (float) $expenseRequest->amount) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+                ], 422);
+            }
+
             $expenseRequest->update([
                 'status' => 'approved',
                 'approved_at' => now(),
                 'notes' => $request->notes
             ]);
 
-            // Update POS balance
-            $pos = $expenseRequest->pos;
-            
-            // Validasi saldo sebelum approve
-            if ($pos->current_balance < $expenseRequest->amount) {
-                DB::rollback();
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini.'
-                ]);
-            }
-            
-            $pos->decrement('current_balance', $expenseRequest->amount);
+            $pos->decrement('current_balance', (float) $expenseRequest->amount);
 
-            // Create transaction record
             Transaction::create([
                 'pos_id' => $expenseRequest->pos_id,
                 'type' => 'EXPENSE',
                 'amount' => $expenseRequest->amount,
                 'description' => $expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
-                'transaction_date' => $expenseRequest->created_at->toDateString() // Gunakan tanggal dari expense request
+                'transaction_date' => $expenseRequest->created_at->toDateString()
             ]);
 
             DB::commit();
+
+            // Clear cache
+            Cache::forget('pending_requests_count');
+            Cache::forget('pending_realization_count');
+            Cache::forget('total_pos_balance');
+            Cache::forget('active_pos_list');
+            Cache::forget('dashboard_stats');
 
             return response()->json([
                 'success' => true,
                 'message' => 'Pengajuan berhasil disetujui!'
             ]);
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Exception $e) {
             DB::rollback();
             return response()->json([
                 'success' => false,
                 'message' => 'Terjadi kesalahan: ' . $e->getMessage()
-            ]);
+            ], 500);
         }
     }
 
@@ -108,6 +183,10 @@ class ApprovalController extends Controller
             'rejected_at' => now(),
             'notes' => $request->notes
         ]);
+
+        // Clear cache (pending count di dashboard bisa tertinggal)
+        Cache::forget('pending_requests_count');
+        Cache::forget('dashboard_stats');
 
         return response()->json([
             'success' => true,

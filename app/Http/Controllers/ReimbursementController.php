@@ -9,19 +9,63 @@ use App\Models\ReimbursementItem;
 use App\Models\Transaction;
 use App\Models\Pos;
 use App\Services\FonnteService;
+use App\Services\BookPeriodService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Cache;
 
 class ReimbursementController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $reimbursements = Reimbursement::with(['user', 'expenseRequest.pos', 'approvedBy'])
-            ->orderBy('created_at', 'desc')
-            ->paginate(10);
+        $perPage = max(5, min(50, (int) $request->get('per_page', 15)));
+        $status = $request->get('status');
+        $startDate = $request->get('start_date');
+        $endDate = $request->get('end_date');
+        $posId = $request->filled('pos_id') ? (int) $request->pos_id : null;
+        $search = trim((string) $request->get('search'));
 
-        return view('reimbursement.index', compact('reimbursements'));
+        if ($startDate && $endDate && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $query = Reimbursement::with(['user', 'expenseRequest.pos', 'approvedBy'])
+            ->orderBy('created_at', 'desc');
+
+        if ($status && in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $query->where('status', $status);
+        }
+        if ($startDate) {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('created_at', '<=', $endDate);
+        }
+        if ($posId) {
+            $query->whereHas('expenseRequest', static fn ($q) => $q->where('pos_id', $posId));
+        }
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('expenseRequest', static fn ($q2) => $q2->where('description', 'LIKE', '%' . $search . '%'))
+                    ->orWhereHas('user', static fn ($q3) => $q3->where('name', 'LIKE', '%' . $search . '%'));
+            });
+        }
+
+        $reimbursements = $query->paginate($perPage)->withQueryString();
+
+        $posList = Pos::query()->active()->orderBy('name')->get();
+
+        $filters = [
+            'status' => $status,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'pos_id' => $posId,
+            'search' => $search !== '' ? $search : null,
+            'per_page' => $perPage,
+        ];
+
+        return view('reimbursement.index', compact('reimbursements', 'posList', 'filters'));
     }
 
     public function show($id)
@@ -74,6 +118,8 @@ class ReimbursementController extends Controller
             }
         }
 
+        BookPeriodService::ensureGeneralOpen(now());
+
         DB::beginTransaction();
         try {
             // Handle transfer proof file upload
@@ -98,7 +144,16 @@ class ReimbursementController extends Controller
             // Jika expense request sudah direalisasi, saldo sudah dikurangi saat realisasi
             // Jadi tidak perlu mengurangi saldo lagi saat approve reimbursement
             if (!$isRealized) {
-                // Create expense transaction for reimbursement (church pays money to user)
+                $pos = Pos::whereKey($reimbursement->expenseRequest->pos_id)->lockForUpdate()->firstOrFail();
+
+                if ((float) $pos->current_balance < (float) $reimbursement->amount) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Saldo POS tidak mencukupi untuk reimbursement ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+                    ], 422);
+                }
+
                 Transaction::create([
                     'pos_id' => $reimbursement->expenseRequest->pos_id,
                     'type' => 'EXPENSE',
@@ -108,8 +163,6 @@ class ReimbursementController extends Controller
                     'transaction_date' => now()->toDateString()
                 ]);
 
-                // Update POS balance (decrease because church pays money to user)
-                $pos = Pos::find($reimbursement->expenseRequest->pos_id);
                 $pos->decrement('current_balance', (float) $reimbursement->amount);
             } else {
                 // Untuk reimbursement dari realization, hanya buat transaction record untuk audit trail
@@ -126,13 +179,26 @@ class ReimbursementController extends Controller
 
             DB::commit();
 
+            // Clear cache yang mempengaruhi tampilan saldo
+            Cache::forget('total_pos_balance');
+            Cache::forget('active_pos_list');
+            Cache::forget('dashboard_stats');
+
             // Send WhatsApp notification
             $this->sendWhatsAppNotification($reimbursement, 'approved');
 
             return response()->json(['success' => true, 'message' => 'Reimbursement berhasil disetujui!']);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Exception $e) {
             DB::rollback();
-            return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
         }
     }
 

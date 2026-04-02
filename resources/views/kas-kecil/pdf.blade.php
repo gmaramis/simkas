@@ -33,53 +33,119 @@
             font-weight: normal;
         }
         
-        .info-section {
-            margin-bottom: 20px;
-            background: #f8f9fa;
-            padding: 15px;
-            border-radius: 5px;
+        .info-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 18px;
+            font-size: 11px;
         }
         
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 5px;
+        .info-table td {
+            padding: 7px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        
+        .info-table tr:last-child td {
+            border-bottom: none;
         }
         
         .info-label {
             font-weight: bold;
-            color: #555;
+            color: #475569;
+            width: 40%;
+        }
+        
+        .info-val {
+            color: #1e293b;
+            text-align: right;
         }
         
         .summary-section {
-            margin-bottom: 30px;
+            margin-bottom: 24px;
         }
         
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
-            margin-bottom: 20px;
-        }
-        
-        .summary-card {
-            background: #f8f9fa;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 15px;
-            text-align: center;
-        }
-        
-        .summary-value {
-            font-size: 18px;
+        .summary-title {
+            font-size: 13px;
             font-weight: bold;
-            margin: 0 0 5px 0;
+            color: #4f46e5;
+            margin: 0 0 6px 0;
+            letter-spacing: 0.02em;
         }
         
-        .summary-label {
+        .summary-sub {
+            font-size: 10px;
+            color: #64748b;
+            margin: 0 0 10px 0;
+        }
+        
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1px solid #c7d2fe;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .summary-table td {
+            padding: 9px 12px;
             font-size: 11px;
-            color: #666;
-            margin: 0;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: middle;
+        }
+        
+        .summary-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .summary-table .lbl {
+            color: #475569;
+            width: 52%;
+            background: #fafbff;
+        }
+        
+        .summary-table .num {
+            text-align: right;
+            font-weight: 600;
+            color: #0f172a;
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .summary-table .row-in .num {
+            color: #047857;
+        }
+        
+        .summary-table .row-out .num {
+            color: #b91c1c;
+        }
+        
+        .summary-table .row-total td {
+            background: #eef2ff;
+            font-weight: bold;
+            padding-top: 11px;
+            padding-bottom: 11px;
+            border-top: 2px solid #818cf8;
+        }
+        
+        .summary-table .row-total .lbl {
+            background: #eef2ff;
+            color: #312e81;
+        }
+        
+        .summary-table .row-total .num {
+            color: #312e81;
+            font-size: 12px;
+        }
+        
+        .summary-table .row-meta td {
+            background: #f8fafc;
+            font-size: 10px;
+            color: #64748b;
+            border-bottom: none;
+            padding-top: 7px;
+            padding-bottom: 8px;
         }
         
         .debit-value {
@@ -167,49 +233,52 @@
     </style>
 </head>
 <body>
+    @include('partials.closed-book-report-watermark-pdf')
     <div class="header">
         <h1>LAPORAN KAS KECIL</h1>
         <h2>{{ $kasKecil->name }}</h2>
         <p>Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}</p>
     </div>
     
-    <div class="info-section">
-        <div class="info-row">
-            <span class="info-label">Tanggal Laporan:</span>
-            <span>{{ now()->format('d M Y H:i') }}</span>
-        </div>
-        <div class="info-row">
-            <span class="info-label">Saldo Awal:</span>
-            <span>Rp {{ number_format($kasKecil->current_balance, 0, ',', '.') }}</span>
-        </div>
-        <div class="info-row">
-            <span class="info-label">Anggaran Bulanan:</span>
-            <span>Rp {{ number_format($kasKecil->monthly_budget, 0, ',', '.') }}</span>
-        </div>
-    </div>
+    <table class="info-table" cellspacing="0" cellpadding="0">
+        <tr>
+            <td class="info-label">Dicetak</td>
+            <td class="info-val">{{ now()->format('d M Y, H:i') }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">Periode laporan</td>
+            <td class="info-val">{{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} – {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">Anggaran bulanan (referensi)</td>
+            <td class="info-val">Rp {{ number_format($kasKecil->monthly_budget, 0, ',', '.') }}</td>
+        </tr>
+    </table>
     
     <div class="summary-section">
-        <h3 style="color: #667eea; margin-bottom: 15px;">Ringkasan Transaksi</h3>
-        <div class="summary-grid">
-            <div class="summary-card">
-                <div class="summary-value debit-value">Rp {{ number_format($summary['total_debit'], 0, ',', '.') }}</div>
-                <div class="summary-label">Total Debit</div>
-            </div>
-            <div class="summary-card">
-                <div class="summary-value credit-value">Rp {{ number_format($summary['total_credit'], 0, ',', '.') }}</div>
-                <div class="summary-label">Total Kredit</div>
-            </div>
-            <div class="summary-card">
-                <div class="summary-value {{ $summary['net_balance'] >= 0 ? 'credit-value' : 'debit-value' }}">
-                    Rp {{ number_format($summary['net_balance'], 0, ',', '.') }}
-                </div>
-                <div class="summary-label">Saldo Bersih</div>
-            </div>
-            <div class="summary-card">
-                <div class="summary-value">{{ $summary['total_transactions'] }}</div>
-                <div class="summary-label">Jumlah Transaksi</div>
-            </div>
-        </div>
+        <p class="summary-title">Ringkasan keuangan</p>
+        <p class="summary-sub">Alur sederhana: saldo di awal periode, lalu pemasukan dan pengeluaran, hingga saldo akhir.</p>
+        <table class="summary-table" cellspacing="0" cellpadding="0">
+            <tr>
+                <td class="lbl">Saldo awal periode</td>
+                <td class="num">Rp {{ number_format($summary['balance_before'] ?? 0, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="row-in">
+                <td class="lbl">+ Pemasukan (masuk kas kecil)</td>
+                <td class="num">+ Rp {{ number_format($summary['total_credit'] ?? 0, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="row-out">
+                <td class="lbl">− Pengeluaran</td>
+                <td class="num">− Rp {{ number_format($summary['total_debit'] ?? 0, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="row-total">
+                <td class="lbl">Saldo akhir periode</td>
+                <td class="num">Rp {{ number_format($summary['balance_after'] ?? 0, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="row-meta">
+                <td colspan="2" style="text-align: center;">{{ $summary['total_transactions'] ?? 0 }} transaksi tercatat dalam periode ini</td>
+            </tr>
+        </table>
     </div>
     
     @if($transactions->count() > 0)
@@ -253,7 +322,7 @@
                     </td>
                     <td class="text-right">Rp {{ number_format($transaction->balance_after, 0, ',', '.') }}</td>
                     <td>
-                        <span class="badge {{ $transaction->is_approved ? 'badge-approved' : 'badge-pending' }}">
+                        <span class="badge badge-approved">
                             {{ $transaction->status_label }}
                         </span>
                     </td>

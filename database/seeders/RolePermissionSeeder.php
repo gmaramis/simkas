@@ -14,72 +14,37 @@ class RolePermissionSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create permissions
+        // Catatan: Seeder lama ini dibuat idempotent, tapi disarankan memakai RoleSeeder.
+        // Supaya tidak bentrok, kita hanya memastikan role/permission inti ada, tanpa membuat duplikat.
+
         $permissions = [
-            'view-dashboard',
+            'manage-users',
             'manage-pos',
-            'create-expense-request',
-            'approve-expense-request',
+            'manage-income-sources',
+            'view-all-transactions',
+            'create-transactions',
+            'approve-expenses',
+            'realize-expenses',
+            'manage-reimbursements',
             'view-reports',
+            'export-reports',
             'manage-kas-kecil',
-            'transfer-pos',
-            'view-expense-requests',
-            'manage-users'
+            'manage-book-periods',
+            'manage-setup',
         ];
 
         foreach ($permissions as $permission) {
-            Permission::create(['name' => $permission]);
+            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
-        // Create roles
-        $gembalaSidang = Role::create(['name' => 'gembala-sidang']);
-        $bendahara = Role::create(['name' => 'bendahara']);
-        $koordinatorYouth = Role::create(['name' => 'koordinator-youth']);
-        $koordinatorMisi = Role::create(['name' => 'koordinator-misi']);
-        $koordinatorDanaSosial = Role::create(['name' => 'koordinator-dana-sosial']);
-        $staffKasKecil = Role::create(['name' => 'staff-kas-kecil']);
+        $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        $gembalaSidang = Role::firstOrCreate(['name' => 'gembala-sidang', 'guard_name' => 'web']);
+        $bendahara = Role::firstOrCreate(['name' => 'bendahara', 'guard_name' => 'web']);
+        $staffKasKecil = Role::firstOrCreate(['name' => 'staff-kas-kecil', 'guard_name' => 'web']);
 
-        // Assign permissions to roles
-        $gembalaSidang->givePermissionTo([
-            'view-dashboard',
-            'approve-expense-request',
-            'view-reports',
-            'view-expense-requests',
-            'manage-users'
-        ]);
-
-        $bendahara->givePermissionTo([
-            'view-dashboard',
-            'manage-pos',
-            'create-expense-request',
-            'view-reports',
-            'transfer-pos',
-            'view-expense-requests'
-        ]);
-
-        $koordinatorYouth->givePermissionTo([
-            'view-dashboard',
-            'create-expense-request',
-            'view-expense-requests'
-        ]);
-
-        $koordinatorMisi->givePermissionTo([
-            'view-dashboard',
-            'create-expense-request',
-            'view-expense-requests'
-        ]);
-
-        $koordinatorDanaSosial->givePermissionTo([
-            'view-dashboard',
-            'create-expense-request',
-            'view-expense-requests'
-        ]);
-
-        $staffKasKecil->givePermissionTo([
-            'view-dashboard',
-            'manage-kas-kecil',
-            'create-expense-request',
-            'view-expense-requests'
-        ]);
+        $admin->givePermissionTo($permissions);
+        $gembalaSidang->givePermissionTo(['view-all-transactions', 'approve-expenses', 'manage-book-periods', 'view-reports', 'export-reports', 'manage-users']);
+        $bendahara->givePermissionTo(['view-all-transactions', 'create-transactions', 'realize-expenses', 'manage-book-periods', 'view-reports', 'export-reports']);
+        $staffKasKecil->givePermissionTo(['manage-kas-kecil', 'view-all-transactions', 'view-reports']);
     }
 }

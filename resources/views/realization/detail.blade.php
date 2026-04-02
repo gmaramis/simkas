@@ -62,7 +62,7 @@ use Illuminate\Support\Facades\Storage;
                     <h3 class="text-lg font-semibold text-gray-900 mb-4">Jumlah Keuangan</h3>
                     <div class="space-y-4">
                         <div class="bg-gray-50 p-4 rounded-lg">
-                            <p class="text-sm text-gray-600 mb-1">Jumlah Diajukan</p>
+                            <p class="text-sm text-gray-600 mb-1">Nominal disetujui (plafon)</p>
                             <p class="text-2xl font-bold text-gray-800">Rp {{ number_format($expenseRequest->amount, 0, ',', '.') }}</p>
                         </div>
                         @if($expenseRequest->real_amount)
@@ -70,6 +70,18 @@ use Illuminate\Support\Facades\Storage;
                             <p class="text-sm text-gray-600 mb-1">Jumlah Real Pembelian</p>
                             <p class="text-2xl font-bold text-green-600">Rp {{ number_format($expenseRequest->real_amount, 0, ',', '.') }}</p>
                         </div>
+                        @if((float) $expenseRequest->real_amount + 0.0001 < (float) $expenseRequest->amount)
+                        <p class="text-xs text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-lg p-3">
+                            Selisih plafon <strong>Rp {{ number_format((float) $expenseRequest->amount - (float) $expenseRequest->real_amount, 0, ',', '.') }}</strong>
+                            telah dikoreksi ke saldo POS <strong>{{ $expenseRequest->pos->name }}</strong> melalui proses realisasi.
+                        </p>
+                        @elseif((float) $expenseRequest->real_amount > (float) $expenseRequest->amount + 0.0001)
+                        <p class="text-xs text-amber-900 bg-amber-50 border border-amber-100 rounded-lg p-3">
+                            Real pembelian melebihi plafon sebesar
+                            <strong>Rp {{ number_format((float) $expenseRequest->real_amount - (float) $expenseRequest->amount, 0, ',', '.') }}</strong>;
+                            tambahan tersebut telah diperhitungkan terhadap saldo POS saat realisasi.
+                        </p>
+                        @endif
                         @endif
                         @if($expenseRequest->remaining_amount && $expenseRequest->remaining_amount > 0)
                         <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use App\Models\Pos;
 
@@ -43,11 +42,20 @@ class PosSeeder extends Seeder
                 'description' => 'Pos untuk kegiatan pemuda dan remaja',
                 'current_balance' => 0,
                 'is_active' => true
+            ],
+            [
+                'name' => 'Pembangunan',
+                'description' => 'Pos untuk dana pembangunan gereja',
+                'current_balance' => 0,
+                'is_active' => true
             ]
         ];
 
         foreach ($posData as $pos) {
-            Pos::create($pos);
+            Pos::updateOrCreate(
+                ['name' => $pos['name']],
+                $pos
+            );
         }
     }
 }

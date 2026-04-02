@@ -3,7 +3,15 @@
 @section('title', 'Laporan Kas Kecil Bulanan')
 
 @section('content')
-<div class="max-w-7xl mx-auto">
+<div class="relative mx-auto max-w-7xl">
+    @if(!empty($closedBookWatermark))
+        <div class="relative z-20 mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <i class="fas fa-lock mr-2 text-amber-700"></i>
+            Periode laporan <strong>kas kecil</strong> ini sudah <strong>tutup buku</strong>. Tampilan diberi watermark; PDF export juga.
+        </div>
+        <x-report-closed-book-watermark />
+    @endif
+    <div class="relative z-10">
     <!-- Header -->
     <div class="mb-6">
         <div class="flex items-center justify-between">
@@ -157,11 +165,6 @@
                                         {{ $transaction->type_label }}
                                     </span>
                                     <span class="text-sm text-gray-600">{{ $transaction->transaction_type_label }}</span>
-                                    @if(!$transaction->is_approved)
-                                        <span class="px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">
-                                            Menunggu
-                                        </span>
-                                    @endif
                                 </div>
                                 
                                 <!-- Description -->
@@ -217,6 +220,7 @@
                 </div>
             @endif
         </div>
+    </div>
     </div>
 </div>
 @endsection

@@ -15,8 +15,11 @@
                 <p class="text-purple-100">Kelola persetujuan pengeluaran gereja</p>
             </div>
             <div class="text-right">
-                <div class="text-4xl font-bold">{{ $pendingRequests->count() }}</div>
+                <div class="text-4xl font-bold">{{ $pendingRequests->total() }}</div>
                 <div class="text-purple-100">Menunggu Persetujuan</div>
+                @if(request()->filled('pos_id') || request()->filled('date_from') || request()->filled('date_to'))
+                    <p class="mt-1 text-xs text-purple-200/90">Menurut filter</p>
+                @endif
             </div>
         </div>
     </div>
@@ -27,7 +30,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-orange-100 text-sm font-medium">Menunggu Persetujuan</p>
-                    <p class="text-3xl font-bold">{{ $pendingRequests->count() }}</p>
+                    <p class="text-3xl font-bold">{{ $pendingRequests->total() }}</p>
                 </div>
                 <div class="text-4xl opacity-80">
                     <i class="fas fa-clock"></i>
@@ -39,7 +42,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-green-100 text-sm font-medium">Disetujui</p>
-                    <p class="text-3xl font-bold">{{ $approvedRequests->count() }}</p>
+                    <p class="text-3xl font-bold">{{ $approvedRequests->total() }}</p>
                 </div>
                 <div class="text-4xl opacity-80">
                     <i class="fas fa-check-circle"></i>
@@ -51,13 +54,64 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-red-100 text-sm font-medium">Ditolak</p>
-                    <p class="text-3xl font-bold">{{ $rejectedRequests->count() }}</p>
+                    <p class="text-3xl font-bold">{{ $rejectedRequests->total() }}</p>
                 </div>
                 <div class="text-4xl opacity-80">
                     <i class="fas fa-times-circle"></i>
                 </div>
             </div>
         </div>
+    </div>
+
+    <div class="rounded-xl border border-indigo-100 bg-indigo-50/90 p-4 text-sm text-indigo-950 shadow-sm">
+        <p class="font-medium text-indigo-900"><i class="fas fa-info-circle mr-2 text-indigo-600"></i>Tentang nominal yang disetujui</p>
+        <p class="mt-2 leading-relaxed text-indigo-900/90">
+            Jumlah yang Anda setujui bertindak sebagai <strong>plafon</strong> (saldo POS dipotong sesuai itu). Setelah pemohon belanja, mereka menyelesaikan <strong>realisasi</strong> dengan nota dan <strong>jumlah pembelian aktual</strong>.
+            Jika belanja lebih murah dari plafon, selisihnya dikembalikan ke saldo POS saat realisasi.
+        </p>
+    </div>
+
+    <!-- Filter -->
+    <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        <h2 class="mb-4 text-lg font-semibold text-gray-900">
+            <i class="fas fa-filter mr-2 text-indigo-600"></i>Filter daftar
+        </h2>
+        <form method="GET" action="{{ route('approval.index') }}" class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:items-end">
+            <div class="lg:col-span-3">
+                <label class="mb-1 block text-sm font-medium text-gray-700">POS</label>
+                <select name="pos_id" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    <option value="">Semua POS</option>
+                    @foreach($posList as $pos)
+                        <option value="{{ $pos->id }}" @selected((string) ($posId ?? '') === (string) $pos->id)>{{ $pos->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="lg:col-span-2">
+                <label class="mb-1 block text-sm font-medium text-gray-700">Tanggal pengajuan dari</label>
+                <input type="date" name="date_from" value="{{ $dateFrom }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+            </div>
+            <div class="lg:col-span-2">
+                <label class="mb-1 block text-sm font-medium text-gray-700">sampai</label>
+                <input type="date" name="date_to" value="{{ $dateTo }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+            </div>
+            <div class="lg:col-span-2">
+                <label class="mb-1 block text-sm font-medium text-gray-700">Per halaman</label>
+                <select name="per_page" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    @foreach([10, 15, 25, 50] as $n)
+                        <option value="{{ $n }}" @selected((int) ($perPage ?? 15) === $n)>{{ $n }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex flex-wrap gap-2 lg:col-span-3">
+                <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+                    <i class="fas fa-search mr-1"></i>Terapkan
+                </button>
+                <a href="{{ route('approval.index') }}" class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    Reset
+                </a>
+            </div>
+        </form>
+        <p class="mt-3 text-xs text-gray-500">Tanggal mengacu pada waktu <strong>pengajuan</strong> dibuat. Tiap bagian (menunggu / disetujui / ditolak) memiliki halaman sendiri.</p>
     </div>
 
     <!-- Pending Requests -->
@@ -68,7 +122,7 @@
             </h2>
         </div>
         <div class="p-6">
-            @if($pendingRequests->count() > 0)
+            @if($pendingRequests->total() > 0)
                 <div class="space-y-4">
                     @foreach($pendingRequests as $request)
                     <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
@@ -105,11 +159,12 @@
                     </div>
                     @endforeach
                 </div>
+                <x-pagination-info :paginator="$pendingRequests" />
             @else
                 <div class="text-center py-12">
                     <i class="fas fa-check-circle text-gray-400 text-6xl mb-4"></i>
                     <h3 class="text-lg font-medium text-gray-900 mb-2">Tidak ada pengajuan yang menunggu</h3>
-                    <p class="text-gray-500">Semua pengajuan sudah diproses</p>
+                    <p class="text-gray-500">{{ request()->hasAny(['pos_id', 'date_from', 'date_to']) ? 'Coba ubah filter atau reset.' : 'Semua pengajuan sudah diproses' }}</p>
                 </div>
             @endif
         </div>
@@ -123,7 +178,7 @@
             </h2>
         </div>
         <div class="p-6">
-            @if($approvedRequests->count() > 0)
+            @if($approvedRequests->total() > 0)
                 <div class="space-y-4">
                     @foreach($approvedRequests as $request)
                     <div class="bg-green-50 border border-green-200 rounded-lg p-4">
@@ -152,10 +207,11 @@
                     </div>
                     @endforeach
                 </div>
+                <x-pagination-info :paginator="$approvedRequests" />
             @else
                 <div class="text-center py-8">
                     <i class="fas fa-check-circle text-gray-400 text-4xl mb-4"></i>
-                    <p class="text-gray-500">Belum ada pengajuan yang disetujui</p>
+                    <p class="text-gray-500">{{ request()->hasAny(['pos_id', 'date_from', 'date_to']) ? 'Tidak ada data sesuai filter.' : 'Belum ada pengajuan yang disetujui' }}</p>
                 </div>
             @endif
         </div>
@@ -169,7 +225,7 @@
             </h2>
         </div>
         <div class="p-6">
-            @if($rejectedRequests->count() > 0)
+            @if($rejectedRequests->total() > 0)
                 <div class="space-y-4">
                     @foreach($rejectedRequests as $request)
                     <div class="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -201,10 +257,11 @@
                     </div>
                     @endforeach
                 </div>
+                <x-pagination-info :paginator="$rejectedRequests" />
             @else
                 <div class="text-center py-8">
                     <i class="fas fa-times-circle text-gray-400 text-4xl mb-4"></i>
-                    <p class="text-gray-500">Belum ada pengajuan yang ditolak</p>
+                    <p class="text-gray-500">{{ request()->hasAny(['pos_id', 'date_from', 'date_to']) ? 'Tidak ada data sesuai filter.' : 'Belum ada pengajuan yang ditolak' }}</p>
                 </div>
             @endif
         </div>
@@ -212,7 +269,7 @@
 </div>
 
 <!-- Approval Modal -->
-<div id="approvalModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+<div id="approvalModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4">
         <div class="p-6 border-b border-gray-200">
             <h3 class="text-xl font-bold text-gray-900">Konfirmasi Persetujuan</h3>

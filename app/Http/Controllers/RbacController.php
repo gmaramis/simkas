@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+class RbacController extends Controller
+{
+    public function index()
+    {
+        $roles = Role::query()
+            ->withCount('users')
+            ->with('permissions')
+            ->orderBy('name')
+            ->get();
+
+        $permissions = Permission::query()
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.rbac.index', compact('roles', 'permissions'));
+    }
+
+    public function storeRole(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255|unique:roles,name',
+        ]);
+
+        Role::create([
+            'name' => $validated['name'],
+            'guard_name' => 'web',
+        ]);
+
+        return redirect()
+            ->route('admin.rbac.index')
+            ->with('success', 'Jabatan berhasil ditambahkan.');
+    }
+
+    public function updateRole(Request $request, Role $role)
+    {
+        $validated = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('roles', 'name')->ignore($role->id),
+            ],
+        ]);
+
+        $role->update(['name' => $validated['name']]);
+
+        return redirect()
+            ->route('admin.rbac.index')
+            ->with('success', 'Jabatan berhasil diperbarui.');
+    }
+
+    public function syncRolePermissions(Request $request, Role $role)
+    {
+        $validated = $request->validate([
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'integer|exists:permissions,id',
+        ]);
+
+        $permissionNames = Permission::query()
+            ->whereIn('id', $validated['permissions'] ?? [])
+            ->pluck('name')
+            ->all();
+
+        $role->syncPermissions($permissionNames);
+
+        return redirect()
+            ->route('admin.rbac.index')
+            ->with('success', 'Hak akses untuk jabatan berhasil diperbarui.');
+    }
+
+    public function storePermission(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255|unique:permissions,name',
+        ]);
+
+        Permission::create([
+            'name' => $validated['name'],
+            'guard_name' => 'web',
+        ]);
+
+        return redirect()
+            ->route('admin.rbac.index')
+            ->with('success', 'Hak akses berhasil ditambahkan.');
+    }
+
+    public function updatePermission(Request $request, Permission $permission)
+    {
+        $validated = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('permissions', 'name')->ignore($permission->id),
+            ],
+        ]);
+
+        $permission->update(['name' => $validated['name']]);
+
+        return redirect()
+            ->route('admin.rbac.index')
+            ->with('success', 'Hak akses berhasil diperbarui.');
+    }
+}
+

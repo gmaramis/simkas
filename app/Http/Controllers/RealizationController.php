@@ -9,11 +9,14 @@ use App\Models\Pos;
 use App\Models\Reimbursement;
 use App\Models\ReimbursementItem;
 use App\Services\FonnteService;
+use App\Services\BookPeriodService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 
 class RealizationController extends Controller
 {
@@ -25,83 +28,37 @@ class RealizationController extends Controller
         $userId = $request->get('user_id');
         $posId = $request->get('pos_id');
         $search = $request->get('search');
-        $perPage = $request->get('per_page', 10);
+        $timelinePerPage = max(5, min(50, (int) $request->get('per_page', 10)));
+        $listPerPage = max(5, min(50, (int) $request->get('list_per_page', 15)));
 
-        $approvedRequests = ExpenseRequest::with(['user', 'pos'])
-            ->where('status', 'approved')
-            ->whereNull('realized_at')
+        $approvedRequests = ExpenseRequest::withRelations()
+            ->approved()
+            ->notRealized()
             ->orderBy('approved_at', 'desc')
-            ->get();
-            
-        $realizedRequests = ExpenseRequest::with(['user', 'pos'])
-            ->where('status', 'approved')
-            ->whereNotNull('realized_at')
+            ->paginate($listPerPage, ['*'], 'pending_page')
+            ->withQueryString();
+
+        $realizedRequests = ExpenseRequest::withRelations()
+            ->approved()
+            ->realized()
             ->orderBy('realized_at', 'desc')
-            ->limit(20)
-            ->get();
+            ->paginate($listPerPage, ['*'], 'realized_page')
+            ->withQueryString();
 
-        // Get realization transactions with filters
-        $realizationsQuery = Transaction::with(['pos', 'expenseRequest.user'])
-            ->where('type', 'EXPENSE')
-            ->whereNotNull('reference_id')
-            ->whereHas('expenseRequest', function($query) {
+        $groupedRealizationsPaginated = $this->buildGroupedTimelinePaginator($request, $timelinePerPage);
+
+        // Optimasi: Cache filter options yang jarang berubah
+        $users = Cache::remember('realization_users_list', 1800, function () {
+            return \App\Models\User::whereHas('expenseRequests', function($query) {
                 $query->whereNotNull('realized_at');
-            });
+            })->orderBy('name')->get();
+        });
 
-        // Apply filters
-        if ($dateFrom) {
-            $realizationsQuery->whereDate('created_at', '>=', $dateFrom);
-        }
-        if ($dateTo) {
-            $realizationsQuery->whereDate('created_at', '<=', $dateTo);
-        }
-        if ($userId) {
-            $realizationsQuery->whereHas('expenseRequest', function($query) use ($userId) {
-                $query->where('user_id', $userId);
-            });
-        }
-        if ($posId) {
-            $realizationsQuery->where('pos_id', $posId);
-        }
-        if ($search) {
-            $realizationsQuery->where(function($query) use ($search) {
-                $query->where('description', 'LIKE', "%{$search}%")
-                      ->orWhereHas('expenseRequest', function($q) use ($search) {
-                          $q->where('description', 'LIKE', "%{$search}%")
-                            ->orWhere('id', 'LIKE', "%{$search}%");
-                      });
-            });
-        }
-
-        $recentRealizations = $realizationsQuery
-            ->orderBy('created_at', 'desc')
-            ->get();
-
-        // Group transactions by expense request ID to create timeline
-        $groupedRealizations = $recentRealizations->groupBy('reference_id')->map(function ($transactions, $expenseRequestId) {
-            $expenseRequest = $transactions->first()->expenseRequest;
-            return [
-                'expense_request_id' => $expenseRequestId,
-                'expense_request' => $expenseRequest,
-                'transactions' => $transactions->sortByDesc('created_at'),
-                'total_amount' => $transactions->sum('amount'),
-                'latest_realization' => $transactions->sortByDesc('created_at')->first()->created_at,
-                'transaction_count' => $transactions->count(),
-                'pos' => $transactions->first()->pos
-            ];
-        })->sortByDesc('latest_realization');
-
-        // Paginate grouped realizations
-        $groupedRealizationsPaginated = $this->paginateCollection($groupedRealizations, $perPage);
-
-        // Get filter options
-        $users = \App\Models\User::whereHas('expenseRequests', function($query) {
-            $query->whereNotNull('realized_at');
-        })->orderBy('name')->get();
-
-        $posList = Pos::whereHas('transactions', function($query) {
-            $query->where('type', 'EXPENSE')->whereNotNull('reference_id');
-        })->orderBy('name')->get();
+        $posList = Cache::remember('realization_pos_list', 1800, function () {
+            return Pos::whereHas('transactions', function($query) {
+                $query->where('type', 'EXPENSE')->whereNotNull('reference_id');
+            })->orderBy('name')->get();
+        });
 
         // Pass filter values to view
         $filters = [
@@ -110,7 +67,8 @@ class RealizationController extends Controller
             'user_id' => $userId,
             'pos_id' => $posId,
             'search' => $search,
-            'per_page' => $perPage
+            'per_page' => $timelinePerPage,
+            'list_per_page' => $listPerPage,
         ];
 
         return view('realization.index', compact(
@@ -124,28 +82,125 @@ class RealizationController extends Controller
     }
 
     /**
-     * Paginate a collection
+     * Timeline: paginasi per pengajuan (reference_id) tanpa memuat semua transaksi ke memori.
      */
-    private function paginateCollection($items, $perPage = 10, $page = null, $options = [])
+    protected function buildGroupedTimelinePaginator(Request $request, int $perPage): LengthAwarePaginator
     {
-        $page = $page ?: (\Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1);
-        $items = $items instanceof \Illuminate\Support\Collection ? $items : \Illuminate\Support\Collection::make($items);
-        
-        return new \Illuminate\Pagination\LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(),
-            $items->count(),
+        $pageName = 'page';
+        $baseQuery = Transaction::query()
+            ->where('type', 'EXPENSE')
+            ->whereNotNull('reference_id')
+            ->whereHas('expenseRequest', static function ($query) {
+                $query->whereNotNull('realized_at');
+            });
+
+        $dateFrom = $request->get('date_from');
+        $dateTo = $request->get('date_to');
+        if ($dateFrom) {
+            $baseQuery->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $baseQuery->whereDate('created_at', '<=', $dateTo);
+        }
+        if ($request->filled('user_id')) {
+            $uid = (int) $request->user_id;
+            $baseQuery->whereHas('expenseRequest', static fn ($q) => $q->where('user_id', $uid));
+        }
+        if ($request->filled('pos_id')) {
+            $baseQuery->where('pos_id', (int) $request->pos_id);
+        }
+        if ($search = trim((string) $request->get('search'))) {
+            $baseQuery->where(function ($query) use ($search) {
+                $query->where('description', 'LIKE', '%' . $search . '%')
+                    ->orWhereHas('expenseRequest', function ($q2) use ($search) {
+                        $q2->where('description', 'LIKE', '%' . $search . '%');
+                        if (is_numeric($search)) {
+                            $q2->orWhere('id', (int) $search);
+                        }
+                    });
+            });
+        }
+
+        $groupedSub = $baseQuery->clone()
+            ->select('reference_id')
+            ->selectRaw('MAX(created_at) as latest_realization')
+            ->groupBy('reference_id');
+
+        $aggregateQuery = DB::query()
+            ->fromSub($groupedSub->toBase(), 'timeline_groups')
+            ->orderByDesc('latest_realization');
+
+        $total = (int) (clone $aggregateQuery)->count();
+        $page = Paginator::resolveCurrentPage($pageName);
+
+        if ($total === 0) {
+            return (new LengthAwarePaginator(
+                collect(),
+                0,
+                $perPage,
+                $page,
+                ['path' => Paginator::resolveCurrentPath(), 'pageName' => $pageName]
+            ))->withQueryString();
+        }
+
+        $rows = $aggregateQuery->forPage($page, $perPage)->get();
+        $idsOrdered = $rows->pluck('reference_id')->all();
+
+        if ($idsOrdered === []) {
+            return (new LengthAwarePaginator(
+                collect(),
+                $total,
+                $perPage,
+                $page,
+                ['path' => Paginator::resolveCurrentPath(), 'pageName' => $pageName]
+            ))->withQueryString();
+        }
+
+        $allTx = Transaction::with(['pos', 'expenseRequest.user'])
+            ->where('type', 'EXPENSE')
+            ->whereIn('reference_id', $idsOrdered)
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('reference_id');
+
+        $orderedGroups = collect($idsOrdered)->map(function ($refId) use ($allTx) {
+            $transactions = $allTx->get($refId, collect());
+            if ($transactions->isEmpty()) {
+                return null;
+            }
+            $expenseRequest = $transactions->first()->expenseRequest;
+            if (!$expenseRequest) {
+                return null;
+            }
+            $sorted = $transactions->sortByDesc('created_at')->values();
+
+            return [
+                'expense_request_id' => $refId,
+                'expense_request' => $expenseRequest,
+                'transactions' => $sorted,
+                'total_amount' => $transactions->sum('amount'),
+                'latest_realization' => $sorted->first()->created_at,
+                'transaction_count' => $transactions->count(),
+                'pos' => $transactions->first()->pos,
+            ];
+        })->filter()->values();
+
+        return (new LengthAwarePaginator(
+            $orderedGroups,
+            $total,
             $perPage,
             $page,
             [
-                'path' => \Illuminate\Pagination\Paginator::resolveCurrentPath(),
-                'pageName' => 'page',
+                'path' => Paginator::resolveCurrentPath(),
+                'pageName' => $pageName,
             ]
-        );
+        ))->withQueryString();
     }
 
     public function show($id)
     {
-        $expenseRequest = ExpenseRequest::with(['user', 'pos'])->findOrFail($id);
+        // Optimasi: Gunakan withRelations scope
+        $expenseRequest = ExpenseRequest::withRelations()->findOrFail($id);
         
         if ($expenseRequest->status !== 'approved' || $expenseRequest->realized_at) {
             return redirect()->route('realization.index')->with('error', 'Pengajuan tidak dapat direalisasi');
@@ -156,7 +211,8 @@ class RealizationController extends Controller
 
     public function detail($id)
     {
-        $expenseRequest = ExpenseRequest::with(['user', 'pos'])->findOrFail($id);
+        // Optimasi: Gunakan withRelations scope
+        $expenseRequest = ExpenseRequest::withRelations()->findOrFail($id);
         
         if (!$expenseRequest->realized_at) {
             return redirect()->route('realization.index')->with('error', 'Pengajuan belum direalisasi');
@@ -168,37 +224,78 @@ class RealizationController extends Controller
     public function realize(Request $request, $id)
     {
         $this->logRealizationStart($id, $request);
-        
-        $expenseRequest = ExpenseRequest::findOrFail($id);
-        
-        if (!$this->canRealize($expenseRequest)) {
-            return $this->rejectRealization($expenseRequest);
-        }
 
-        $realAmount = $this->getRealAmount($request);
-        
         $validationResult = $this->validateRealizationRequest($request);
         if ($validationResult !== true) {
             return $validationResult;
         }
+
+        $realAmount = $this->getRealAmount($request);
 
         $filePaths = $this->handleFileUploads($request);
         if (isset($filePaths['error'])) {
             return $filePaths['error'];
         }
 
-        $this->updateExpenseRequest($expenseRequest, $request, $realAmount, $filePaths);
-        $this->createOrUpdateTransactions($expenseRequest, $request, $realAmount, $filePaths);
-        
-        $pos = $expenseRequest->pos;
-        $oldBalance = $this->updatePosBalance($expenseRequest, $realAmount, $pos);
-        
-        $this->handleReimbursement($expenseRequest, $realAmount);
+        BookPeriodService::ensureGeneralOpen(now());
+
+        try {
+            DB::beginTransaction();
+
+            $expenseRequest = ExpenseRequest::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if (!$this->canRealize($expenseRequest)) {
+                DB::rollBack();
+                return $this->rejectRealization($expenseRequest);
+            }
+
+            $this->updateExpenseRequest($expenseRequest, $request, $realAmount, $filePaths);
+            $expenseRequest->refresh();
+
+            $this->createOrUpdateTransactions($expenseRequest, $request, $realAmount, $filePaths);
+
+            $pos = Pos::whereKey($expenseRequest->pos_id)->lockForUpdate()->firstOrFail();
+            $this->updatePosBalance($expenseRequest, $realAmount, $pos);
+
+            $this->handleReimbursement($expenseRequest, $realAmount);
+
+            DB::commit();
+        } catch (\RuntimeException $e) {
+            DB::rollBack();
+            Log::warning('Realisasi ditolak: saldo tidak cukup', ['id' => $id, 'message' => $e->getMessage()]);
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Realisasi gagal', [
+                'id' => $id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        $expenseRequest->refresh();
+        $pos->refresh();
         $this->clearCaches($pos);
-        
         $finalBalance = $this->getFinalBalance($pos);
-        
-        return $this->createSuccessResponse($expenseRequest, $realAmount, $oldBalance, $finalBalance, $pos);
+
+        return $this->createSuccessResponse($expenseRequest, $realAmount, $finalBalance, $pos);
     }
 
     public function downloadReceipt($id, $type = 'purchase')
@@ -524,11 +621,11 @@ class RealizationController extends Controller
         try {
             $requestedAmount = (float) $expenseRequest->amount;
             $oldBalance = (float) $pos->current_balance;
-            
+
             $this->logRealizationTransaction($expenseRequest, $pos, $requestedAmount, $realAmount, $oldBalance);
-            
+
             $difference = $requestedAmount - $realAmount;
-            
+
             if ($difference > 0) {
                 $this->incrementPosBalance($pos, $difference, $oldBalance);
             } elseif ($difference < 0) {
@@ -536,13 +633,14 @@ class RealizationController extends Controller
             } else {
                 $this->logNoBalanceAdjustment($pos, $requestedAmount, $realAmount, $difference);
             }
-            
+
             return $oldBalance;
-            
+        } catch (\RuntimeException $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error('POS Balance Update Failed', [
                 'pos_id' => $pos->id ?? 'unknown',
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
             throw new \Exception('Gagal mengupdate saldo POS: ' . $e->getMessage());
         }
@@ -620,15 +718,30 @@ class RealizationController extends Controller
      */
     private function decrementPosBalance(Pos $pos, float $difference, float $oldBalance): void
     {
+        $pos->refresh();
+        $current = (float) $pos->current_balance;
+        if ($current < $difference) {
+            throw new \RuntimeException(
+                'Saldo POS tidak mencukupi untuk nominal pembelian tambahan pada realisasi. Diperlukan Rp ' . number_format($difference, 0, ',', '.') . ', saldo saat ini Rp ' . number_format($current, 0, ',', '.') . '.'
+            );
+        }
+
         Log::info('BEFORE DB UPDATE - Decrement', [
             'pos_id' => $pos->id,
             'current_balance' => $oldBalance,
-            'decrement_amount' => $difference
+            'decrement_amount' => $difference,
         ]);
-        
+
         $affectedRows = DB::table('pos')
             ->where('id', $pos->id)
+            ->where('current_balance', '>=', $difference)
             ->decrement('current_balance', $difference);
+
+        if ($affectedRows === 0) {
+            throw new \RuntimeException(
+                'Saldo POS tidak mencukupi (konkuren/benahi saldo). Silakan coba lagi.'
+            );
+        }
         
         Log::info('AFTER DB UPDATE - Decrement', [
             'pos_id' => $pos->id,
@@ -699,6 +812,8 @@ class RealizationController extends Controller
         Cache::forget('pos_balance_' . $pos->id);
         Cache::forget('total_pos_balance');
         Cache::forget('dashboard_stats');
+        Cache::forget('active_pos_list');
+        Cache::forget('pending_realization_count');
     }
 
     /**
@@ -726,21 +841,25 @@ class RealizationController extends Controller
     /**
      * Create success response for realization
      */
-    private function createSuccessResponse(ExpenseRequest $expenseRequest, float $realAmount, float $oldBalance, float $finalBalance, Pos $pos)
+    private function createSuccessResponse(ExpenseRequest $expenseRequest, float $realAmount, float $finalBalance, Pos $pos)
     {
+        $requested = (float) $expenseRequest->amount;
+        $diff = $requested - $realAmount;
+        $message = 'Pengeluaran berhasil direalisasi.';
+        if ($diff > 0.01) {
+            $message .= ' Selisih plafon Rp ' . number_format($diff, 0, ',', '.')
+                . ' dikembalikan ke saldo POS ' . $pos->name . '.';
+        } elseif ($diff < -0.01) {
+            $message .= ' Tambahan Rp ' . number_format(abs($diff), 0, ',', '.')
+                . ' telah diperhitungkan terhadap saldo POS ' . $pos->name . '.';
+        }
+
         return response()->json([
             'success' => true,
-            'message' => 'Pengeluaran berhasil direalisasi!',
+            'message' => $message,
             'updated_balance' => $finalBalance,
             'pos_id' => $pos->id,
             'pos_name' => $pos->name,
-            'debug_info' => [
-                'requested_amount' => $expenseRequest->amount,
-                'real_amount' => $realAmount,
-                'difference' => $expenseRequest->amount - $realAmount,
-                'old_balance' => $oldBalance,
-                'new_balance' => $finalBalance
-            ]
         ]);
     }
 }

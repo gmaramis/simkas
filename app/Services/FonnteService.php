@@ -64,6 +64,39 @@ class FonnteService
     }
 
     /**
+     * Kirim notifikasi WhatsApp ke gembala ketika ada pengajuan pengeluaran baru
+     */
+    public function sendExpenseRequestNotification($expenseRequest)
+    {
+        $phone = config('services.fonnte.head_pastor_phone');
+        if (!$phone) {
+            Log::warning('Nomor telepon gembala tidak dikonfigurasi (FONNTE_HEAD_PASTOR_PHONE)');
+            return false;
+        }
+
+        $message = $this->buildExpenseRequestMessage($expenseRequest);
+        return $this->sendMessage($phone, $message);
+    }
+
+    /**
+     * Build pesan notifikasi pengajuan pengeluaran
+     */
+    private function buildExpenseRequestMessage($expenseRequest)
+    {
+        $req = $expenseRequest;
+        $req->loadMissing(['user', 'pos']);
+
+        return "🔔 *PENGAJUAN PENGELUARAN BARU - SIMKAS*\n\n" .
+               "Ada pengajuan pengeluaran yang menunggu persetujuan Anda:\n\n" .
+               "👤 *Pengaju:* " . $req->user->name . "\n" .
+               "💰 *Jumlah:* Rp " . number_format((float) $req->amount, 0, ',', '.') . "\n" .
+               "🏦 *POS:* " . $req->pos->name . "\n" .
+               "📝 *Deskripsi:* " . $req->description . "\n" .
+               "📅 *Tanggal:* " . $req->created_at->format('d M Y H:i') . "\n\n" .
+               "Silakan login ke Simkas untuk menyetujui atau menolak pengajuan ini.";
+    }
+
+    /**
      * Send reimbursement notification to head pastor
      */
     public function sendReimbursementNotification($reimbursement)
