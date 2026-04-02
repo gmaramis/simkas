@@ -34,7 +34,7 @@ return [
 
     /**
      * Jika true, pengguna baru dari IdP dibuat otomatis (kata sandi acak).
-     * Peran default opsional: SSO_DEFAULT_ROLE (nama peran Spatie), mis. staff-gereja
+     * Peran default opsional: SSO_DEFAULT_ROLE (nama peran Spatie yang sudah Anda buat di /admin/rbac)
      */
     'auto_provision' => (bool) env('SSO_AUTO_PROVISION', false),
 

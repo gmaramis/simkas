@@ -416,6 +416,11 @@ class KasKecilController extends Controller
 
     public function transferFromOffering(Request $request)
     {
+        $user = Auth::user();
+        if (! $user instanceof User || ! $user->canTransferKasKecilFromOffering()) {
+            abort(403, 'Hanya admin, bendahara, atau gembala sidang yang dapat mentransfer dari persembahan ke kas kecil. Hubungi administrator bila peran Anda perlu disesuaikan.');
+        }
+
         $request->validate([
             'amount' => 'required',
             'amount_numeric' => 'nullable|numeric|min:1',

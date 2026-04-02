@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('expense_requests', function (Blueprint $table) {
-            $table->decimal('excess_amount', 15, 2)->nullable()->after('return_receipt_file');
+            $table->decimal('excess_amount', 15, 2)->nullable()->after('receipt_file');
             $table->string('excess_receipt_file')->nullable()->after('excess_amount');
         });
     }

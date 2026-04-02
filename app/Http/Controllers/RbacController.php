@@ -9,7 +9,7 @@ use Spatie\Permission\Models\Role;
 
 class RbacController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $roles = Role::query()
             ->withCount('users')
@@ -21,7 +21,16 @@ class RbacController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.rbac.index', compact('roles', 'permissions'));
+        $selectedRole = null;
+        if ($roles->isNotEmpty()) {
+            $wantedId = (int) $request->query('role', 0);
+            $selectedRole = $wantedId > 0 ? $roles->firstWhere('id', $wantedId) : null;
+            if (! $selectedRole) {
+                $selectedRole = $roles->first();
+            }
+        }
+
+        return view('admin.rbac.index', compact('roles', 'permissions', 'selectedRole'));
     }
 
     public function storeRole(Request $request)
@@ -30,13 +39,13 @@ class RbacController extends Controller
             'name' => 'required|string|max:255|unique:roles,name',
         ]);
 
-        Role::create([
+        $role = Role::create([
             'name' => $validated['name'],
             'guard_name' => 'web',
         ]);
 
         return redirect()
-            ->route('admin.rbac.index')
+            ->route('admin.rbac.index', ['role' => $role->id])
             ->with('success', 'Jabatan berhasil ditambahkan.');
     }
 
@@ -54,7 +63,7 @@ class RbacController extends Controller
         $role->update(['name' => $validated['name']]);
 
         return redirect()
-            ->route('admin.rbac.index')
+            ->route('admin.rbac.index', ['role' => $role->id])
             ->with('success', 'Jabatan berhasil diperbarui.');
     }
 
@@ -73,7 +82,7 @@ class RbacController extends Controller
         $role->syncPermissions($permissionNames);
 
         return redirect()
-            ->route('admin.rbac.index')
+            ->route('admin.rbac.index', ['role' => $role->id])
             ->with('success', 'Hak akses untuk jabatan berhasil diperbarui.');
     }
 

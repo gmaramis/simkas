@@ -1,6 +1,7 @@
 @extends('layouts.dashboard')
 
 @section('title', 'Kas Kecil')
+@section('page-title', 'Kas Kecil')
 
 @section('content')
 <style>
@@ -209,6 +210,7 @@
                 $bulanIndoKk = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
                 $kasKecilAlertMonthLabel = $bulanIndoKk[(int) now()->month] . ' ' . now()->year;
                 $kasKecilCanManage = auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-kas-kecil'));
+                $canTransferFromOffering = auth()->user() && auth()->user()->canTransferKasKecilFromOffering();
             @endphp
             @if(($kasKecilPendingRealizationCount ?? 0) > 0 && $kasKecilCanManage)
             <div class="rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 via-white to-indigo-50 p-4 shadow-md ring-1 ring-violet-200/60 mb-3">
@@ -302,10 +304,12 @@
                             Tambah Transaksi
                         </button>
                     @endif
-                    <button type="button" class="btn-action" onclick="if(typeof openTransferModal === 'function') { openTransferModal(); } else { alert('Fungsi belum dimuat. Silakan refresh halaman.'); } return false;">
-                        <i class="fas fa-exchange-alt me-1"></i>
-                        Transfer dari Persembahan
-                    </button>
+                    @if($canTransferFromOffering)
+                        <button type="button" class="btn-action" onclick="if(typeof openTransferModal === 'function') { openTransferModal(); } else { alert('Fungsi belum dimuat. Silakan refresh halaman.'); } return false;">
+                            <i class="fas fa-exchange-alt me-1"></i>
+                            Transfer dari Persembahan
+                        </button>
+                    @endif
                     <a href="{{ route('kas-kecil.report') }}" class="btn-action">
                         <i class="fas fa-chart-bar me-1"></i>
                         Laporan
@@ -489,10 +493,14 @@
                                         <i class="fas fa-plus mr-2"></i>
                                         Tambah Transaksi Pertama
                                     </button>
-                                    <button type="button" onclick="openTransferModal()" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">
-                                        <i class="fas fa-exchange-alt mr-2"></i>
-                                        Isi Saldo Pertama (Transfer dari Persembahan)
-                                    </button>
+                                    @if($canTransferFromOffering)
+                                        <button type="button" onclick="openTransferModal()" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">
+                                            <i class="fas fa-exchange-alt mr-2"></i>
+                                            Isi Saldo Pertama (Transfer dari Persembahan)
+                                        </button>
+                                    @else
+                                        <p class="text-xs text-amber-800 text-center max-w-md">Untuk mengisi saldo dari persembahan, akun Anda harus memiliki peran <strong>bendahara</strong> atau <strong>gembala-sidang</strong> (atau <strong>admin</strong>). Minta administrator menyesuaikan peran di menu Peran &amp; Hak Akses.</p>
+                                    @endif
                                     <p class="text-xs text-gray-500">Pengeluaran kas kecil hanya bisa dibuat jika saldo sudah terisi.</p>
                                 @endif
                             </div>
@@ -505,6 +513,7 @@
 </div>
 
 <!-- Transfer Modal - Clean & Modern Design -->
+@if($canTransferFromOffering)
 <div id="transferModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black bg-opacity-50">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden flex flex-col">
         <!-- Modal Header -->
@@ -658,6 +667,7 @@
         </form>
     </div>
 </div>
+@endif
 
 <style>
     /* Transfer Modal Styles */

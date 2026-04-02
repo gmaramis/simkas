@@ -20,9 +20,21 @@ class DatabaseSeeder extends Seeder
             IbadahSeeder::class,
             IncomeSourceSeeder::class,
             KasKecilSeeder::class,
+            KasKecilCategorySeeder::class,
         ]);
 
-        // Seed user default (idempotent)
+        // Akun admin utama (GSJA Kairos Manado)
+        $adminUtama = User::updateOrCreate(
+            ['email' => 'gmaramis@kairosmanado.id'],
+            [
+                'name' => 'Administrator',
+                'phone' => null,
+                'password' => 'password123',
+            ]
+        );
+        $adminUtama->syncRoles(['admin']);
+
+        // Pengguna contoh: semua jabatan admin (jabatan lain ditambah admin lewat /admin/rbac)
         $gembala = User::updateOrCreate(
             ['email' => 'gembala@simkas.com'],
             [
@@ -31,8 +43,7 @@ class DatabaseSeeder extends Seeder
                 'password' => 'password',
             ]
         );
-        // Jadikan gembala juga admin (superuser) agar tidak terkunci dari akses pengelolaan
-        $gembala->syncRoles(['gembala-sidang', 'admin']);
+        $gembala->syncRoles(['admin']);
 
         $bendahara = User::updateOrCreate(
             ['email' => 'bendahara@simkas.com'],
@@ -42,6 +53,6 @@ class DatabaseSeeder extends Seeder
                 'password' => 'password',
             ]
         );
-        $bendahara->syncRoles(['bendahara']);
+        $bendahara->syncRoles(['admin']);
     }
 }

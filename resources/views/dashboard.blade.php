@@ -233,7 +233,7 @@
             <p class="text-gray-600 text-sm">Ajukan pengeluaran untuk persetujuan</p>
         </a>
 
-        @if(auth()->user()->hasRole('gembala-sidang'))
+        @if(auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['approve-expenses', 'approve-expense-request']))
         <a href="{{ route('approval.index') }}" class="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl shadow-lg border border-purple-200 hover:shadow-xl transition duration-300 text-center group">
             <div class="text-purple-600 text-4xl mb-3 group-hover:animate-bounce">
                 <i class="fas fa-check-circle"></i>

@@ -69,6 +69,8 @@ if (!function_exists('permission_label')) {
             'view-reports' => 'Lihat Laporan',
             'export-reports' => 'Ekspor Laporan',
             'manage-kas-kecil' => 'Kelola Kas Kecil',
+            'transfer-kas-kecil-from-offering' => 'Transfer Kas Kecil dari Persembahan',
+            'manage-book-periods' => 'Kelola Tutup Buku / Periode',
             'manage-setup' => 'Kelola Setup',
             'view-setup' => 'Lihat Setup',
             'setup-initial-balance' => 'Setup Saldo Awal',

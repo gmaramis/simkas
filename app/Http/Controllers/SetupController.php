@@ -2,24 +2,31 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Pos;
 use App\Models\Transaction;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class SetupController extends Controller
 {
+    private function ensureCanAccessSetup(): void
+    {
+        $user = Auth::user();
+        if (! $user instanceof User || ! $user->hasAnyPermission(['manage-setup', 'setup-initial-balance'])) {
+            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
+        }
+    }
+
     /**
      * Show initial balance setup form
      */
     public function initialBalance()
     {
-        // Check permission
-        if (!auth()->user()->hasPermissionTo('manage-setup')) {
-            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
-        }
-        
+        $this->ensureCanAccessSetup();
+
         $pos = Pos::where('is_active', true)->get();
         
         return view('setup.initial-balance', compact('pos'));
@@ -30,11 +37,8 @@ class SetupController extends Controller
      */
     public function storeInitialBalance(Request $request)
     {
-        // Check permission
-        if (!auth()->user()->hasPermissionTo('manage-setup')) {
-            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
-        }
-        
+        $this->ensureCanAccessSetup();
+
         $request->validate([
             'pos_balances' => 'required|array',
             'pos_balances.*' => 'required|numeric|min:0',
@@ -96,11 +100,8 @@ class SetupController extends Controller
      */
     public function summary()
     {
-        // Check permission
-        if (!auth()->user()->hasPermissionTo('manage-setup')) {
-            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman ini.');
-        }
-        
+        $this->ensureCanAccessSetup();
+
         $pos = Pos::where('is_active', true)->get();
         $totalBalance = $pos->sum('current_balance');
         

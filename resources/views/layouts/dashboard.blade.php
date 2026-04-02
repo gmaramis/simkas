@@ -261,7 +261,7 @@
                     @endif
 
                     <!-- Setup Saldo Awal -->
-                    @if(auth()->user()->hasPermissionTo('manage-setup'))
+                    @if(auth()->user()->hasAnyPermission(['manage-setup', 'setup-initial-balance']))
                         <a href="{{ route('setup.initial-balance') }}" class="flex items-start gap-2 rounded-lg px-4 py-2.5 text-sm leading-snug hover:bg-white/20 transition duration-300 sm:py-3 {{ request()->routeIs('setup.*') ? 'bg-white/20' : '' }}">
                             <i class="fas fa-coins mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
                             <span class="min-w-0 flex-1">Setup Saldo Awal</span>
@@ -322,19 +322,23 @@
                         </a>
                         @endif
 
-                        <!-- User Menu Dropdown -->
+                        <!-- User Menu Dropdown: nama selalu tampil di mobile agar tidak hanya avatar kosong jika Font Awesome lambat/gagal -->
                         <div class="relative" x-data="{ open: false }">
-                            <button type="button" @click="open = !open" @click.outside="open = false" class="flex items-center gap-2 rounded-lg px-1.5 py-1.5 sm:gap-3 sm:px-2 hover:bg-gray-100 transition">
-                                <span class="hidden max-w-[120px] truncate text-gray-700 font-medium sm:inline md:max-w-[200px]">{{ auth()->user()->name }}</span>
-                                <span class="hidden text-sm text-gray-500 lg:inline">({{ auth()->user()->getRoleNames()->first() ?? 'User' }})</span>
+                            <button type="button" @click="open = !open" @click.outside="open = false" class="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 sm:gap-2 sm:px-2 hover:bg-gray-100 transition" aria-label="Menu akun, {{ auth()->user()->name }}">
+                                <span class="min-w-0 max-w-[6.5rem] truncate text-left text-sm font-medium text-gray-700 sm:max-w-[10rem] md:max-w-[14rem]">{{ auth()->user()->name }}</span>
+                                <span class="hidden shrink-0 text-sm text-gray-500 lg:inline">({{ auth()->user()->getRoleNames()->first() ?? 'User' }})</span>
                                 @if(auth()->user()->profile_photo_url)
-                                    <img src="{{ auth()->user()->profile_photo_url }}" alt="" class="w-9 h-9 rounded-full object-cover border-2 border-gray-200">
+                                    <img src="{{ auth()->user()->profile_photo_url }}" alt="" class="h-9 w-9 shrink-0 rounded-full border-2 border-gray-200 object-cover">
                                 @else
-                                    <div class="w-9 h-9 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center shrink-0">
-                                        <i class="fas fa-user text-white text-sm"></i>
+                                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-purple-500 to-blue-500 text-white" aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5" aria-hidden="true">
+                                            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                                        </svg>
                                     </div>
                                 @endif
-                                <i class="fas fa-chevron-down text-gray-400 text-xs transition-transform" :class="open ? 'rotate-180' : ''"></i>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform sm:h-4 sm:w-4" :class="open ? 'rotate-180' : ''" aria-hidden="true">
+                                    <path fill-rule="evenodd" d="M12.53 16.28a.75.75 0 0 1-1.06 0l-7.5-7.5a.75.75 0 0 1 1.06-1.06L12 14.69l6.97-6.97a.75.75 0 1 1 1.06 1.06l-7.5 7.5Z" clip-rule="evenodd" />
+                                </svg>
                             </button>
                             <div x-show="open" x-cloak x-transition
                                 class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">

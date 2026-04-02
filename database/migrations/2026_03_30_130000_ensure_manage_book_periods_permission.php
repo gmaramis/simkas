@@ -12,21 +12,17 @@ return new class extends Migration
             ['name' => 'manage-book-periods', 'guard_name' => 'web']
         );
 
-        $roleNames = ['admin', 'gembala-sidang', 'bendahara'];
+        $admin = Role::query()
+            ->where('name', 'admin')
+            ->where('guard_name', 'web')
+            ->first();
 
-        foreach ($roleNames as $roleName) {
-            $role = Role::query()
-                ->where('name', $roleName)
-                ->where('guard_name', 'web')
-                ->first();
+        if ($admin === null) {
+            $admin = Role::query()->where('name', 'admin')->first();
+        }
 
-            if ($role === null) {
-                $role = Role::query()->where('name', $roleName)->first();
-            }
-
-            if ($role !== null) {
-                $role->givePermissionTo($permission);
-            }
+        if ($admin !== null) {
+            $admin->givePermissionTo($permission);
         }
     }
 
