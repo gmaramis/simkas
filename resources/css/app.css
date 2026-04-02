@@ -9,3 +9,7 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* Setelah Tailwind: kompatibilitas nama kelas Bootstrap + gaya global Simkas */
+@import './bootstrap-compat.css';
+@import './simkas-global.css';

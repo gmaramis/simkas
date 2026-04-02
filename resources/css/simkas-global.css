@@ -1,0 +1,108 @@
+/* Font Awesome — pastikan ikon tampil konsisten saat CSS dikompilasi */
+.fas,
+.far,
+.fab,
+.fal,
+.fa {
+    font-family: 'Font Awesome 6 Free', 'Font Awesome 6 Pro', 'Font Awesome 6 Brands' !important;
+    font-weight: 900;
+}
+
+i[class*='fa-'] {
+    display: inline-block;
+    font-style: normal;
+    font-variant: normal;
+    text-rendering: auto;
+    line-height: 1;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+.bg-clip-text {
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+
+.shadow-3xl {
+    box-shadow: 0 35px 60px -12px rgba(0, 0, 0, 0.25);
+}
+
+.backdrop-blur-sm {
+    backdrop-filter: blur(4px);
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-fade-in-up {
+    animation: fadeInUp 0.8s ease-out forwards;
+}
+
+.group:hover .group-hover\:animate-bounce {
+    animation: bounce 1s infinite;
+}
+
+.group:hover .group-hover\:animate-pulse {
+    animation: pulse 2s infinite;
+}
+
+.group:hover .group-hover\:animate-spin {
+    animation: spin 1s linear infinite;
+}
+
+.sidebar-transition {
+    transition: transform 0.25s ease-out;
+}
+
+.sidebar-shell {
+    box-sizing: border-box;
+}
+
+#sidebar .sidebar-body {
+    /* Fallback kontras: gradien harus menimpa; jika utilitas Tailwind tidak ter-build, tetap gelap + teks putih */
+    background-color: #4338ca;
+    box-sizing: border-box;
+    flex: 1 1 0;
+    flex-basis: 0;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+}
+
+#sidebar .app-sidebar-brand {
+    grid-row: 1;
+    padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+}
+
+#sidebar .app-sidebar-nav {
+    grid-row: 2;
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable;
+}
+
+#sidebar .app-sidebar-footer {
+    grid-row: 3;
+}
+
+[x-cloak] {
+    display: none !important;
+}

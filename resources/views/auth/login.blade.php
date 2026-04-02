@@ -14,7 +14,7 @@
 @section('content')
 <div class="flex min-h-screen w-full flex-col bg-white lg:flex-row">
     {{-- Kiri: visual biru --}}
-    <aside class="relative order-1 flex min-h-[220px] w-full shrink-0 flex-col overflow-hidden bg-blue-900 sm:min-h-[260px] lg:order-none lg:min-h-screen lg:w-1/2 xl:w-[46%]">
+    <aside class="relative order-1 flex min-h-[220px] w-full shrink-0 flex-col overflow-hidden bg-blue-900 sm:min-h-[260px] lg:order-0 lg:min-h-screen lg:w-1/2 xl:w-[46%]">
         @if ($hasLoginHero && $loginHeroUrl)
             <img src="{{ $loginHeroUrl }}" alt=""
                  class="absolute inset-0 h-full w-full object-cover">
@@ -28,10 +28,10 @@
                 <div class="absolute bottom-[-20%] right-[-10%] h-96 w-96 rounded-full bg-blue-400/20 blur-3xl"></div>
             </div>
             {{-- Grid halus (biru + putih, modern & ringkas) --}}
-            <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+            <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-size-[48px_48px] mask-[linear-gradient(to_bottom,black,transparent)]"
                  aria-hidden="true"></div>
             {{-- Ilustrasi: gereja + laporan keuangan (SVG lokal, putih–biru) --}}
-            <div class="pointer-events-none absolute bottom-0 right-0 z-[5] p-3 sm:p-5 lg:inset-0 lg:flex lg:items-center lg:justify-end lg:p-8 xl:pr-10"
+            <div class="pointer-events-none absolute bottom-0 right-0 z-5 p-3 sm:p-5 lg:inset-0 lg:flex lg:items-center lg:justify-end lg:p-8 xl:pr-10"
                  aria-hidden="true">
                 <img src="{{ asset('images/login-illustration.svg') }}" alt=""
                      width="520" height="420" decoding="async"
@@ -43,9 +43,9 @@
             <div class="max-w-md">
                 <div class="mb-8 flex items-center gap-3" aria-hidden="true">
                     <span class="inline-flex h-1 w-12 rounded-full bg-white/90 shadow-[0_0_20px_rgba(255,255,255,0.35)]"></span>
-                    <span class="h-px flex-1 max-w-[4.5rem] bg-gradient-to-r from-white/50 to-transparent"></span>
+                    <span class="h-px flex-1 max-w-18 bg-gradient-to-r from-white/50 to-transparent"></span>
                 </div>
-                <figure class="w-fit max-w-[10.5rem] rounded-2xl bg-white p-4 shadow-xl shadow-blue-950/30 ring-2 ring-white/55 sm:max-w-[12rem] sm:p-5">
+                <figure class="w-fit max-w-42 rounded-2xl bg-white p-4 shadow-xl shadow-blue-950/30 ring-2 ring-white/55 sm:max-w-48 sm:p-5">
                     <img src="{{ asset('images/logo-kairos-manado.png') }}"
                          alt="Logo GSJA Kairos Manado"
                          width="192"
@@ -189,7 +189,7 @@
                     @if ($errors->any())
                         <div class="rounded-2xl border border-red-100 bg-red-50 p-4">
                             <div class="flex gap-3">
-                                <i class="fas fa-circle-exclamation mt-0.5 flex-shrink-0 text-red-500" aria-hidden="true"></i>
+                                <i class="fas fa-circle-exclamation mt-0.5 shrink-0 text-red-500" aria-hidden="true"></i>
                                 <div class="min-w-0">
                                     <p class="text-sm font-medium text-red-900">
                                         Terjadi kesalahan

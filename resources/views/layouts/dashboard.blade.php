@@ -6,140 +6,17 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Simkas - Dashboard')</title>
     <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
-    
-    <!-- Optimasi: Preconnect untuk CDN -->
-    <link rel="preconnect" href="https://cdn.tailwindcss.com">
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com">
-    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
-    <link rel="dns-prefetch" href="https://unpkg.com">
-    
-    <!-- Tailwind CSS - Optimasi: Load dari CDN dengan integrity check -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- Alpine.js - Optimasi: Load dengan defer -->
-    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
-    
-    <!-- Font Awesome - Optimasi: Hanya load sekali, dengan fallback -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha512-Fo3rlrZj/k7ujTnHg4CGR2D7kSs0v4LLanw2qksYuRlEzO+tcaEPQogQ0KaoGN26/zrn20ImR1DfuLWnOo7aBA==" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <style>
-        /* Font Awesome fallback */
-        .fas, .far, .fab, .fal, .fa {
-            font-family: "Font Awesome 6 Free", "Font Awesome 6 Pro", "Font Awesome 6 Brands" !important;
-            font-weight: 900;
-        }
-        
-        /* Ensure icons are visible */
-        i[class*="fa-"] {
-            display: inline-block;
-            font-style: normal;
-            font-variant: normal;
-            text-rendering: auto;
-            line-height: 1;
-        }
-        
-        /* Smooth scrolling */
-        html {
-            scroll-behavior: smooth;
-        }
-
-        /* Gradient text support */
-        .bg-clip-text {
-            -webkit-background-clip: text;
-            background-clip: text;
-        }
-
-        /* Custom shadows */
-        .shadow-3xl {
-            box-shadow: 0 35px 60px -12px rgba(0, 0, 0, 0.25);
-        }
-
-        /* Backdrop blur support */
-        .backdrop-blur-sm {
-            backdrop-filter: blur(4px);
-        }
-
-        /* Custom animations */
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .animate-fade-in-up {
-            animation: fadeInUp 0.8s ease-out forwards;
-        }
-
-        /* Hover effects */
-        .group:hover .group-hover\:animate-bounce {
-            animation: bounce 1s infinite;
-        }
-
-        .group:hover .group-hover\:animate-pulse {
-            animation: pulse 2s infinite;
-        }
-
-        .group:hover .group-hover\:animate-spin {
-            animation: spin 1s linear infinite;
-        }
-
-        .sidebar-transition {
-            transition: transform 0.25s ease-out;
-        }
-
-        .sidebar-shell {
-            box-sizing: border-box;
-        }
-
-        /*
-         * Isi sidebar: flex-1 + min-h-0 di wrapper mengikat tinggi ke viewport (bukan height:100% yang sering gagal).
-         * Grid baris tengah minmax(0,1fr) memaksa menu scroll; footer selalu di bawah, tidak menindih link.
-         */
-        #sidebar .sidebar-body {
-            box-sizing: border-box;
-            flex: 1 1 0;
-            flex-basis: 0;
-            min-height: 0;
-            min-width: 0;
-            width: 100%;
-            display: grid;
-            grid-template-columns: minmax(0, 1fr);
-            grid-template-rows: auto minmax(0, 1fr) auto;
-            overflow: hidden;
-        }
-
-        #sidebar .app-sidebar-brand {
-            grid-row: 1;
-            padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
-        }
-
-        #sidebar .app-sidebar-nav {
-            grid-row: 2;
-            min-height: 0;
-            min-width: 0;
-            overflow-x: hidden;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-gutter: stable;
-        }
-
-        #sidebar .app-sidebar-footer {
-            grid-row: 3;
-        }
-
-        [x-cloak] { display: none !important; }
-    </style>
 </head>
 <body class="bg-gray-50 overflow-x-hidden">
-    <div id="dashboard-shell" class="relative flex w-full min-h-[100dvh] flex-row items-stretch lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden">
+    <div id="dashboard-shell" class="relative flex w-full min-h-dvh flex-row items-stretch lg:h-dvh lg:max-h-dvh lg:overflow-hidden">
         <!-- Sidebar: mobile = overlay (fixed, tidak ikut flex width); lg = kolom biasa -->
-        <aside id="sidebar" class="sidebar-shell sidebar-transition flex flex-col fixed top-0 left-0 z-50 h-[100dvh] max-h-[100dvh] w-64 max-w-[85vw] shrink-0 -translate-x-full transform overflow-hidden pb-[env(safe-area-inset-bottom,0px)] shadow-xl lg:relative lg:top-auto lg:left-auto lg:h-auto lg:max-h-none lg:min-h-[100dvh] lg:translate-x-0 lg:shadow-none">
+        <aside id="sidebar" class="sidebar-shell sidebar-transition flex flex-col fixed top-0 left-0 z-50 h-dvh max-h-dvh w-64 max-w-[85vw] shrink-0 -translate-x-full transform overflow-hidden pb-[env(safe-area-inset-bottom,0px)] shadow-xl lg:relative lg:top-auto lg:left-auto lg:h-auto lg:max-h-none lg:min-h-dvh lg:translate-x-0 lg:shadow-none">
             <div class="sidebar-body bg-gradient-to-b from-purple-600 via-blue-600 to-indigo-700 text-white">
                 <div class="app-sidebar-brand border-b border-white/20 bg-purple-600/40 px-4 pb-4 sm:px-5 sm:pb-5">
                     <div class="flex items-center gap-3">
@@ -276,8 +153,8 @@
                             <i class="fas fa-user text-sm text-white"></i>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <p class="break-words text-sm font-medium leading-snug text-white">{{ auth()->user()->name }}</p>
-                            <p class="mt-0.5 break-words text-xs leading-snug text-blue-100">{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</p>
+                            <p class="wrap-break-word text-sm font-medium leading-snug text-white">{{ auth()->user()->name }}</p>
+                            <p class="mt-0.5 wrap-break-word text-xs leading-snug text-blue-100">{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</p>
                         </div>
                     </div>
                     <form method="POST" action="{{ route('logout') }}">
@@ -292,7 +169,7 @@
         </aside>
 
         <!-- Kolom utama: min-w-0 wajib supaya flex tidak ‘bocor’ lebar; min-h-0 supaya scroll tepat -->
-        <div class="flex min-w-0 min-h-0 flex-1 flex-col w-full lg:min-h-[100dvh]">
+        <div class="flex min-w-0 min-h-0 flex-1 flex-col w-full lg:min-h-dvh">
             <!-- Top Bar -->
             <header class="shrink-0 bg-white shadow-sm border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
                 <div class="flex items-center justify-between gap-3">
@@ -325,7 +202,7 @@
                         <!-- User Menu Dropdown: nama selalu tampil di mobile agar tidak hanya avatar kosong jika Font Awesome lambat/gagal -->
                         <div class="relative" x-data="{ open: false }">
                             <button type="button" @click="open = !open" @click.outside="open = false" class="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 sm:gap-2 sm:px-2 hover:bg-gray-100 transition" aria-label="Menu akun, {{ auth()->user()->name }}">
-                                <span class="min-w-0 max-w-[6.5rem] truncate text-left text-sm font-medium text-gray-700 sm:max-w-[10rem] md:max-w-[14rem]">{{ auth()->user()->name }}</span>
+                                <span class="min-w-0 max-w-26 truncate text-left text-sm font-medium text-gray-700 sm:max-w-40 md:max-w-56">{{ auth()->user()->name }}</span>
                                 <span class="hidden shrink-0 text-sm text-gray-500 lg:inline">({{ auth()->user()->getRoleNames()->first() ?? 'User' }})</span>
                                 @if(auth()->user()->profile_photo_url)
                                     <img src="{{ auth()->user()->profile_photo_url }}" alt="" class="h-9 w-9 shrink-0 rounded-full border-2 border-gray-200 object-cover">
