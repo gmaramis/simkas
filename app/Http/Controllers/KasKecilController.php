@@ -2,33 +2,32 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\KasKecil;
-use App\Models\KasKecilTransaction;
-use App\Models\KasKecilCategory;
 use App\Models\BookPeriodClosure;
-use App\Models\Transaction;
+use App\Models\KasKecil;
+use App\Models\KasKecilCategory;
+use App\Models\KasKecilTransaction;
 use App\Models\Pos;
+use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use App\Services\BookPeriodService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Services\BookPeriodService;
-use App\Services\KasKecilPeriodSettlementService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class KasKecilController extends Controller
 {
     public function index()
     {
         $kasKecil = KasKecil::first();
-        
-        if (!$kasKecil) {
+
+        if (! $kasKecil) {
             // Create default kas kecil if not exists
             $kasKecil = KasKecil::create([
                 'name' => 'Kas Kecil Gereja',
@@ -36,7 +35,7 @@ class KasKecilController extends Controller
                 'current_balance' => 0,
                 'monthly_budget' => 0,
                 'month_year' => now()->format('Y-m'),
-                'is_active' => true
+                'is_active' => true,
             ]);
         }
 
@@ -50,16 +49,6 @@ class KasKecilController extends Controller
             $kasKecil->recalculateBalance();
         }
 
-        if (KasKecilPeriodSettlementService::tryAutoMonthlyBudgetTransferFromOffering($kasKecil)) {
-            $kasKecil->refresh();
-            session()->flash(
-                'success',
-                'Plafon bulanan Rp ' . number_format((float) $kasKecil->monthly_budget, 0, ',', '.')
-                    . ' ditransfer otomatis dari Persembahan ke Kas Kecil (dicatat tanggal 1 '
-                    . now()->locale('id')->translatedFormat('F Y') . ').'
-            );
-        }
-
         $transactions = $kasKecil->transactions()
             ->with(['user', 'approvedBy', 'category', 'subcategory'])
             ->orderBy('transaction_date', 'desc')
@@ -69,7 +58,7 @@ class KasKecilController extends Controller
         // Optimasi: Hitung stats dalam satu query
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         $statsQuery = $kasKecil->transactions()
             ->selectRaw('
                 SUM(CASE WHEN type = "debit" AND transaction_type = "expense"
@@ -96,8 +85,17 @@ class KasKecilController extends Controller
         $kasKecilPendingRealizationCount = 0;
         $user = Auth::user();
         if ($user instanceof User && ($user->hasRole('admin') || $user->hasPermissionTo('manage-kas-kecil'))) {
-            $kasKecilMissingReceiptCount = KasKecilTransaction::countExpensesMissingReceiptThisMonth($kasKecil);
-            $kasKecilPendingRealizationCount = KasKecilTransaction::countPendingKasKecilRealization($kasKecil);
+            $kkId = (int) $kasKecil->id;
+            $kasKecilMissingReceiptCount = (int) Cache::remember(
+                KasKecilTransaction::missingReceiptCountCacheKey($kkId),
+                120,
+                fn () => KasKecilTransaction::countExpensesMissingReceiptThisMonth($kasKecil)
+            );
+            $kasKecilPendingRealizationCount = (int) Cache::remember(
+                KasKecilTransaction::pendingRealizationCountCacheKey($kkId),
+                120,
+                fn () => KasKecilTransaction::countPendingKasKecilRealization($kasKecil)
+            );
         }
 
         return view('kas-kecil.index', compact('kasKecil', 'transactions', 'stats', 'persembahanBalance', 'kasKecilMissingReceiptCount', 'kasKecilPendingRealizationCount'));
@@ -159,7 +157,7 @@ class KasKecilController extends Controller
     public function create()
     {
         $kasKecil = KasKecil::first();
-        if (!$kasKecil) {
+        if (! $kasKecil) {
             return redirect()->route('kas-kecil.index')->with('error', 'Kas kecil tidak ditemukan.');
         }
 
@@ -236,16 +234,16 @@ class KasKecilController extends Controller
         $transactionDate = \Carbon\Carbon::parse($request->transaction_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth) || $transactionDate->gt($currentMonthEnd)) {
             return redirect()->back()
-                ->with('error', 'Transaksi hanya bisa dibuat untuk bulan berjalan (' . now()->format('F Y') . ').')
+                ->with('error', 'Transaksi hanya bisa dibuat untuk bulan berjalan ('.now()->format('F Y').').')
                 ->withInput();
         }
 
         $kasKecil = KasKecil::first();
-        
-        if (!$kasKecil) {
+
+        if (! $kasKecil) {
             return redirect()->back()->with('error', 'Kas kecil tidak ditemukan.');
         }
 
@@ -261,7 +259,7 @@ class KasKecilController extends Controller
         DB::beginTransaction();
         try {
             $receiptPath = null;
-            if (!$deferRealization && $request->hasFile('receipt')) {
+            if (! $deferRealization && $request->hasFile('receipt')) {
                 $receiptPath = $request->file('receipt')->store('kas-kecil/receipts', 'public');
             }
 
@@ -269,9 +267,10 @@ class KasKecilController extends Controller
             $availableBefore = $this->getKasKecilAvailableBalance($kasKecil);
             if ($availableBefore < $amount) {
                 DB::rollback();
+
                 return redirect()->back()
                     ->with('error', 'Saldo kas kecil tidak mencukupi. Tersedia: Rp '
-                        . number_format($availableBefore, 0, ',', '.') . '.');
+                        .number_format($availableBefore, 0, ',', '.').'.');
             }
 
             KasKecilTransaction::create([
@@ -282,7 +281,7 @@ class KasKecilController extends Controller
                 'requested_amount' => $deferRealization ? $amount : null,
                 'description' => $request->description,
                 'notes' => $request->notes,
-                'reference_number' => 'KK-' . strtoupper(Str::random(8)),
+                'reference_number' => 'KK-'.strtoupper(Str::random(8)),
                 'transaction_type' => $request->transaction_type,
                 'kas_kecil_category_id' => $request->transaction_type === 'expense' ? $request->kas_kecil_category_id : null,
                 'kas_kecil_subcategory_id' => $request->transaction_type === 'expense' ? $request->kas_kecil_subcategory_id : null,
@@ -309,8 +308,9 @@ class KasKecilController extends Controller
 
         } catch (\Exception $e) {
             DB::rollback();
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage());
         }
     }
 
@@ -321,7 +321,7 @@ class KasKecilController extends Controller
     {
         $transaction = KasKecilTransaction::with(['kasKecil', 'category', 'subcategory', 'user'])->findOrFail($id);
 
-        if (!$transaction->isPendingKasKecilRealization()) {
+        if (! $transaction->isPendingKasKecilRealization()) {
             return redirect()->route('kas-kecil.index')
                 ->with('error', 'Transaksi ini tidak menunggu realisasi kas kecil.');
         }
@@ -341,7 +341,7 @@ class KasKecilController extends Controller
     {
         $transaction = KasKecilTransaction::with('kasKecil')->findOrFail($id);
 
-        if (!$transaction->isPendingKasKecilRealization()) {
+        if (! $transaction->isPendingKasKecilRealization()) {
             return redirect()->route('kas-kecil.index')
                 ->with('error', 'Transaksi ini tidak menunggu realisasi kas kecil.');
         }
@@ -370,8 +370,8 @@ class KasKecilController extends Controller
         if ($increase > 0 && $this->getKasKecilAvailableBalance($kasKecil) < $increase) {
             return redirect()->back()
                 ->with('error', 'Saldo kas kecil tidak mencukupi untuk nominal real lebih besar dari plafon. Tersedia: Rp '
-                    . number_format($this->getKasKecilAvailableBalance($kasKecil), 0, ',', '.')
-                    . '. Perlu tambahan: Rp ' . number_format($increase, 0, ',', '.') . '.')
+                    .number_format($this->getKasKecilAvailableBalance($kasKecil), 0, ',', '.')
+                    .'. Perlu tambahan: Rp '.number_format($increase, 0, ',', '.').'.')
                 ->withInput();
         }
 
@@ -381,12 +381,12 @@ class KasKecilController extends Controller
         try {
             $path = $request->file('purchase_receipt')->store('kas-kecil/receipts', 'public');
 
-            $notesSuffix = $request->filled('realization_notes') ? "\n\n[Realisasi] " . $request->realization_notes : '';
+            $notesSuffix = $request->filled('realization_notes') ? "\n\n[Realisasi] ".$request->realization_notes : '';
             $transaction->update([
                 'amount' => $realAmount,
                 'receipt_path' => $path,
                 'realized_at' => now(),
-                'notes' => trim((string) $transaction->notes) . $notesSuffix,
+                'notes' => trim((string) $transaction->notes).$notesSuffix,
             ]);
 
             $kasKecil->recalculateBalance();
@@ -397,18 +397,18 @@ class KasKecilController extends Controller
             DB::rollBack();
 
             return redirect()->back()
-                ->with('error', 'Gagal menyimpan realisasi: ' . $e->getMessage())
+                ->with('error', 'Gagal menyimpan realisasi: '.$e->getMessage())
                 ->withInput();
         }
 
         $diff = $plafon - $realAmount;
         $message = 'Realisasi kas kecil berhasil.';
         if ($diff > 0.01) {
-            $message .= ' Selisih plafon Rp ' . number_format($diff, 0, ',', '.')
-                . ' dikembalikan ke saldo kas kecil.';
+            $message .= ' Selisih plafon Rp '.number_format($diff, 0, ',', '.')
+                .' dikembalikan ke saldo kas kecil.';
         } elseif ($diff < -0.01) {
-            $message .= ' Tambahan Rp ' . number_format(abs($diff), 0, ',', '.')
-                . ' telah diperhitungkan pada saldo kas kecil.';
+            $message .= ' Tambahan Rp '.number_format(abs($diff), 0, ',', '.')
+                .' telah diperhitungkan pada saldo kas kecil.';
         }
 
         return redirect()->route('kas-kecil.index')->with('success', $message);
@@ -424,17 +424,17 @@ class KasKecilController extends Controller
         $request->validate([
             'amount' => 'required',
             'amount_numeric' => 'nullable|numeric|min:1',
-            'transaction_date' => 'required|date'
+            'transaction_date' => 'required|date',
         ]);
 
         // Validasi: Transfer hanya bisa dilakukan untuk bulan berjalan
         $transactionDate = \Carbon\Carbon::parse($request->transaction_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth) || $transactionDate->gt($currentMonthEnd)) {
             return redirect()->back()
-                ->with('error', 'Transfer hanya bisa dilakukan untuk bulan berjalan (' . now()->format('F Y') . ').');
+                ->with('error', 'Transfer hanya bisa dilakukan untuk bulan berjalan ('.now()->format('F Y').').');
         }
 
         // Parse amount - gunakan amount_numeric jika ada (dari formatted input), jika tidak parse amount
@@ -454,7 +454,7 @@ class KasKecilController extends Controller
 
         // Generate deskripsi otomatis berdasarkan bulan
         $transactionDate = \Carbon\Carbon::parse($request->transaction_date);
-        $description = 'Transfer dari Persembahan untuk operasional bulan ' . $transactionDate->format('F Y');
+        $description = 'Transfer dari Persembahan untuk operasional bulan '.$transactionDate->format('F Y');
 
         if (! KasKecil::query()->exists() || ! Pos::where('name', 'Persembahan')->exists()) {
             return redirect()->back()->with('error', 'Kas kecil atau POS Persembahan tidak ditemukan.');
@@ -467,15 +467,17 @@ class KasKecilController extends Controller
             $kasKecil = KasKecil::query()->lockForUpdate()->first();
             $persembahanPos = Pos::where('name', 'Persembahan')->lockForUpdate()->first();
 
-            if (!$kasKecil || !$persembahanPos) {
+            if (! $kasKecil || ! $persembahanPos) {
                 DB::rollBack();
+
                 return redirect()->back()->with('error', 'Kas kecil atau POS Persembahan tidak ditemukan.');
             }
 
             if ((float) $persembahanPos->current_balance < $amount) {
                 DB::rollBack();
+
                 return redirect()->back()
-                    ->with('error', 'Saldo persembahan tidak mencukupi. Saldo tersedia: Rp ' . number_format((float) $persembahanPos->current_balance, 0, ',', '.'));
+                    ->with('error', 'Saldo persembahan tidak mencukupi. Saldo tersedia: Rp '.number_format((float) $persembahanPos->current_balance, 0, ',', '.'));
             }
 
             $newKasKecilBalance = (float) $kasKecil->current_balance + $amount;
@@ -492,7 +494,7 @@ class KasKecilController extends Controller
                 'balance_after' => $newKasKecilBalance,
                 'is_approved' => true,
                 'approved_by' => Auth::id(),
-                'approved_at' => now()
+                'approved_at' => now(),
             ]);
 
             // Create main transaction (debit from persembahan)
@@ -501,7 +503,7 @@ class KasKecilController extends Controller
                 'pos_id' => $persembahanPos->id,
                 'type' => 'EXPENSE',
                 'amount' => $amount,
-                'description' => 'Transfer ke Kas Kecil: ' . $description,
+                'description' => 'Transfer ke Kas Kecil: '.$description,
                 'transaction_date' => $request->transaction_date,
             ]);
 
@@ -527,16 +529,17 @@ class KasKecilController extends Controller
             DB::commit();
 
             return redirect()->route('kas-kecil.index')
-                ->with('success', 'Transfer dari persembahan ke kas kecil berhasil sebesar Rp ' . number_format($amount, 0, ',', '.') . '.');
+                ->with('success', 'Transfer dari persembahan ke kas kecil berhasil sebesar Rp '.number_format($amount, 0, ',', '.').'.');
 
         } catch (\Exception $e) {
             DB::rollback();
-            Log::error('Transfer error: ' . $e->getMessage(), [
+            Log::error('Transfer error: '.$e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'amount' => $amount,
-                'request' => $request->all()
+                'request' => $request->all(),
             ]);
-            return redirect()->back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+
+            return redirect()->back()->with('error', 'Terjadi kesalahan: '.$e->getMessage());
         }
     }
 
@@ -545,7 +548,7 @@ class KasKecilController extends Controller
         $this->authorizeKasKecilWorkflow();
 
         $transaction = KasKecilTransaction::findOrFail($id);
-        
+
         if ($transaction->is_approved) {
             return redirect()->back()->with('error', 'Transaksi sudah disetujui.');
         }
@@ -553,7 +556,7 @@ class KasKecilController extends Controller
         // Validasi: Tidak bisa approve transaksi dari bulan yang sudah lewat
         $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
         $currentMonth = now()->startOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth)) {
             return redirect()->back()->with('error', 'Tidak dapat menyetujui transaksi dari bulan yang sudah lewat. Hanya transaksi bulan berjalan yang dapat disetujui.');
         }
@@ -565,12 +568,13 @@ class KasKecilController extends Controller
             $kasKecil = $transaction->kasKecil;
             $currentBalance = $kasKecil->current_balance;
             $amount = $transaction->amount;
-            
+
             // Calculate new balance based on transaction type
             if ($transaction->type === 'debit') {
                 // Validasi saldo sebelum approve debit
                 if ($currentBalance < $amount) {
                     DB::rollback();
+
                     return redirect()->back()
                         ->with('error', 'Saldo kas kecil tidak mencukupi untuk menyetujui transaksi ini.');
                 }
@@ -584,7 +588,7 @@ class KasKecilController extends Controller
                 'is_approved' => true,
                 'approved_by' => Auth::id(),
                 'approved_at' => now(),
-                'balance_after' => $newBalance
+                'balance_after' => $newBalance,
             ]);
 
             // Update kas kecil balance
@@ -601,8 +605,9 @@ class KasKecilController extends Controller
             return redirect()->back()->with('success', 'Transaksi berhasil disetujui.');
         } catch (\Exception $e) {
             DB::rollback();
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage());
         }
     }
 
@@ -612,7 +617,7 @@ class KasKecilController extends Controller
 
         // Optimasi: Eager load kasKecil relationship untuk menghindari N+1
         $transaction = KasKecilTransaction::with('kasKecil')->findOrFail($id);
-        
+
         if ($transaction->is_approved) {
             return redirect()->back()->with('error', 'Transaksi sudah disetujui. Tidak dapat ditolak.');
         }
@@ -620,7 +625,7 @@ class KasKecilController extends Controller
         // Validasi: Tidak bisa reject transaksi dari bulan yang sudah lewat
         $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
         $currentMonth = now()->startOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth)) {
             return redirect()->back()->with('error', 'Tidak dapat menolak transaksi dari bulan yang sudah lewat. Hanya transaksi bulan berjalan yang dapat dikelola.');
         }
@@ -632,7 +637,7 @@ class KasKecilController extends Controller
             // Jika transaksi belum disetujui, saldo belum berubah
             // Jadi tidak perlu reverse balance, cukup hapus transaksi
             $kasKecil = $transaction->kasKecil;
-            
+
             $transaction->delete();
 
             // Clear cache setelah reject transaksi
@@ -643,8 +648,9 @@ class KasKecilController extends Controller
             return redirect()->back()->with('success', 'Transaksi berhasil ditolak dan dihapus.');
         } catch (\Exception $e) {
             DB::rollback();
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage());
         }
     }
 
@@ -659,7 +665,7 @@ class KasKecilController extends Controller
         $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth) || $transactionDate->gt($currentMonthEnd)) {
             return redirect()->route('kas-kecil.index')
                 ->with('error', 'Hanya transaksi bulan berjalan yang dapat diedit.');
@@ -686,7 +692,7 @@ class KasKecilController extends Controller
             'description' => 'required|string|max:255',
             'notes' => 'nullable|string',
             'transaction_date' => 'required|date',
-            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048'
+            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ]);
 
         $amount = $this->parseKasKecilFormAmount($request);
@@ -700,10 +706,10 @@ class KasKecilController extends Controller
         $transactionDate = \Carbon\Carbon::parse($request->transaction_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth) || $transactionDate->gt($currentMonthEnd)) {
             return redirect()->back()
-                ->with('error', 'Transaksi hanya bisa diubah untuk bulan berjalan (' . now()->format('F Y') . ').')
+                ->with('error', 'Transaksi hanya bisa diubah untuk bulan berjalan ('.now()->format('F Y').').')
                 ->withInput();
         }
 
@@ -718,7 +724,7 @@ class KasKecilController extends Controller
         DB::beginTransaction();
         try {
             $kasKecil = $transaction->kasKecil;
-            
+
             // Handle file upload
             $receiptPath = $transaction->receipt_path; // Keep existing if not updated
             if ($request->hasFile('receipt')) {
@@ -748,8 +754,9 @@ class KasKecilController extends Controller
 
         } catch (\Exception $e) {
             DB::rollback();
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage())
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage())
                 ->withInput();
         }
     }
@@ -765,7 +772,7 @@ class KasKecilController extends Controller
         $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($transactionDate->lt($currentMonth) || $transactionDate->gt($currentMonthEnd)) {
             return redirect()->back()
                 ->with('error', 'Hanya transaksi bulan berjalan yang dapat dihapus.');
@@ -776,12 +783,12 @@ class KasKecilController extends Controller
         DB::beginTransaction();
         try {
             $kasKecil = $transaction->kasKecil;
-            
+
             // Delete receipt file if exists
             if ($transaction->receipt_path && Storage::disk('public')->exists($transaction->receipt_path)) {
                 Storage::disk('public')->delete($transaction->receipt_path);
             }
-            
+
             $transaction->delete();
 
             $kasKecil->recalculateBalance();
@@ -794,8 +801,9 @@ class KasKecilController extends Controller
 
         } catch (\Exception $e) {
             DB::rollback();
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage());
         }
     }
 
@@ -812,17 +820,17 @@ class KasKecilController extends Controller
             'adjustment_amount_numeric' => 'required',
             'adjustment_description' => 'required|string|max:255',
             'adjustment_notes' => 'nullable|string',
-            'adjustment_date' => 'required|date'
+            'adjustment_date' => 'required|date',
         ]);
 
         // Validasi: Adjustment hanya bisa dibuat untuk bulan berjalan
         $adjustmentDate = \Carbon\Carbon::parse($request->adjustment_date);
         $currentMonth = now()->startOfMonth();
         $currentMonthEnd = now()->endOfMonth();
-        
+
         if ($adjustmentDate->lt($currentMonth) || $adjustmentDate->gt($currentMonthEnd)) {
             return redirect()->back()
-                ->with('error', 'Adjustment hanya bisa dibuat untuk bulan berjalan (' . now()->format('F Y') . ').')
+                ->with('error', 'Adjustment hanya bisa dibuat untuk bulan berjalan ('.now()->format('F Y').').')
                 ->withInput();
         }
 
@@ -832,49 +840,51 @@ class KasKecilController extends Controller
         // Parse amount - gunakan adjustment_amount_numeric jika ada (dari formatted input), jika tidak parse adjustment_amount
         $adjustmentAmountRaw = 0;
         $isNegative = false;
-        
+
         // Log untuk debugging
         Log::info('Adjustment Request', [
             'adjustment_amount' => $request->adjustment_amount,
             'adjustment_amount_numeric' => $request->adjustment_amount_numeric,
         ]);
-        
+
         if ($request->has('adjustment_amount_numeric') && $request->adjustment_amount_numeric !== null && $request->adjustment_amount_numeric !== '') {
             // Gunakan nilai numeric yang sudah di-parse oleh JavaScript
             $numericValue = trim((string) $request->adjustment_amount_numeric);
-            
+
             // Cek apakah nilai asli negatif
             if (strpos($numericValue, '-') === 0) {
                 $isNegative = true;
                 $numericValue = ltrim($numericValue, '-');
             }
-            
+
             // Validasi bahwa numericValue hanya berisi angka (tidak ada karakter lain)
-            if (!preg_match('/^\d+$/', $numericValue)) {
+            if (! preg_match('/^\d+$/', $numericValue)) {
                 Log::error('Invalid adjustment amount format', [
                     'input' => $request->adjustment_amount_numeric,
-                    'trimmed' => $numericValue
+                    'trimmed' => $numericValue,
                 ]);
+
                 return redirect()->back()
                     ->with('error', 'Format jumlah adjustment tidak valid. Pastikan hanya angka yang diinput.')
                     ->withInput();
             }
-            
+
             // Convert ke float - pastikan tidak ada masalah dengan angka besar
             $adjustmentAmountRaw = (float) $numericValue;
-            
+
             // Validasi: Pastikan nilai yang di-parse benar (tidak 0)
             if ($adjustmentAmountRaw <= 0) {
                 Log::error('Invalid adjustment amount value', [
                     'input' => $request->adjustment_amount_numeric,
                     'trimmed' => $numericValue,
-                    'parsed' => $adjustmentAmountRaw
+                    'parsed' => $adjustmentAmountRaw,
                 ]);
+
                 return redirect()->back()
                     ->with('error', 'Jumlah adjustment harus lebih dari 0.')
                     ->withInput();
             }
-            
+
             // Log untuk debugging
             Log::info('Adjustment Amount Parsing Success', [
                 'input_raw' => $request->adjustment_amount_numeric,
@@ -882,7 +892,7 @@ class KasKecilController extends Controller
                 'trimmed' => $numericValue,
                 'parsed' => $adjustmentAmountRaw,
                 'parsed_type' => gettype($adjustmentAmountRaw),
-                'is_negative' => $isNegative
+                'is_negative' => $isNegative,
             ]);
         } else {
             // Jika adjustment_amount_numeric tidak ada, parse dari adjustment_amount (hilangkan titik/koma)
@@ -893,19 +903,19 @@ class KasKecilController extends Controller
                 $amountStr = ltrim($amountStr, '-');
             }
             $adjustmentAmountRaw = floatval($amountStr);
-            
+
             Log::warning('Adjustment: Using fallback parsing from adjustment_amount', [
                 'adjustment_amount' => $request->adjustment_amount,
-                'parsed' => $adjustmentAmountRaw
+                'parsed' => $adjustmentAmountRaw,
             ]);
         }
-        
+
         // Log hasil parsing untuk debugging
         Log::info('Parsed Adjustment', [
             'raw_amount' => $adjustmentAmountRaw,
             'is_negative' => $isNegative,
             'adjustment_amount_input' => $request->adjustment_amount,
-            'adjustment_amount_numeric_input' => $request->adjustment_amount_numeric
+            'adjustment_amount_numeric_input' => $request->adjustment_amount_numeric,
         ]);
 
         // Validasi amount (nilai absolut harus lebih dari 0)
@@ -919,20 +929,21 @@ class KasKecilController extends Controller
         try {
             $kasKecil = $originalTransaction->kasKecil;
             $adjustmentAmount = $adjustmentAmountRaw;
-            
+
             // Validasi saldo jika adjustment negatif (debit)
             if ($isNegative && $kasKecil->current_balance < $adjustmentAmount) {
                 DB::rollback();
+
                 return redirect()->back()
-                    ->with('error', 'Saldo kas kecil tidak mencukupi untuk adjustment ini. Saldo saat ini: Rp ' . number_format($kasKecil->current_balance, 0, ',', '.'))
+                    ->with('error', 'Saldo kas kecil tidak mencukupi untuk adjustment ini. Saldo saat ini: Rp '.number_format($kasKecil->current_balance, 0, ',', '.'))
                     ->withInput();
             }
-            
+
             // Tentukan type adjustment berdasarkan apakah perlu menambah atau mengurangi saldo
             // Jika adjustment_amount positif, berarti perlu menambah saldo (credit)
             // Jika adjustment_amount negatif, berarti perlu mengurangi saldo (debit)
             $adjustmentType = $isNegative ? 'debit' : 'credit';
-            
+
             // Hitung saldo baru
             $currentBalance = $kasKecil->current_balance;
             if ($adjustmentType === 'credit') {
@@ -941,6 +952,7 @@ class KasKecilController extends Controller
                 // Validasi saldo tidak boleh negatif
                 if ($currentBalance < $adjustmentAmount) {
                     DB::rollback();
+
                     return redirect()->back()
                         ->with('error', 'Saldo kas kecil tidak mencukupi untuk adjustment ini.')
                         ->withInput();
@@ -954,15 +966,15 @@ class KasKecilController extends Controller
                 'user_id' => Auth::id(),
                 'type' => $adjustmentType,
                 'amount' => $adjustmentAmount,
-                'description' => 'Adjustment: ' . $request->adjustment_description . ' (Koreksi dari transaksi #' . $originalTransaction->reference_number . ')',
-                'notes' => ($request->adjustment_notes ? $request->adjustment_notes . "\n\n" : '') . 'Referensi transaksi asli: #' . $originalTransaction->reference_number,
-                'reference_number' => 'KK-ADJ-' . strtoupper(Str::random(8)),
+                'description' => 'Adjustment: '.$request->adjustment_description.' (Koreksi dari transaksi #'.$originalTransaction->reference_number.')',
+                'notes' => ($request->adjustment_notes ? $request->adjustment_notes."\n\n" : '').'Referensi transaksi asli: #'.$originalTransaction->reference_number,
+                'reference_number' => 'KK-ADJ-'.strtoupper(Str::random(8)),
                 'transaction_type' => 'adjustment',
                 'transaction_date' => $request->adjustment_date,
                 'balance_after' => $newBalance,
                 'is_approved' => true, // Adjustment auto-approved
                 'approved_by' => Auth::id(),
-                'approved_at' => now()
+                'approved_at' => now(),
             ]);
 
             // Log untuk debugging
@@ -971,7 +983,7 @@ class KasKecilController extends Controller
                 'type' => $adjustmentType,
                 'amount' => $adjustmentAmount,
                 'new_balance' => $newBalance,
-                'current_balance_before' => $currentBalance
+                'current_balance_before' => $currentBalance,
             ]);
 
             // Update kas kecil balance menggunakan increment/decrement untuk thread safety
@@ -980,17 +992,17 @@ class KasKecilController extends Controller
             } else {
                 $kasKecil->decrement('current_balance', $adjustmentAmount);
             }
-            
+
             // Refresh untuk mendapatkan nilai terbaru
             $kasKecil->refresh();
-            
+
             // Recalculate balance untuk memastikan akurasi (setelah transaksi sudah tersimpan)
             $kasKecil->recalculateBalance();
-            
+
             // Log hasil recalculate
             Log::info('After Recalculate Balance', [
                 'recalculated_balance' => $kasKecil->current_balance,
-                'expected_balance' => $newBalance
+                'expected_balance' => $newBalance,
             ]);
 
             // Clear cache
@@ -999,17 +1011,18 @@ class KasKecilController extends Controller
             DB::commit();
 
             return redirect()->route('kas-kecil.index')
-                ->with('success', 'Transaksi adjustment berhasil dibuat untuk koreksi transaksi #' . $originalTransaction->reference_number . '.');
+                ->with('success', 'Transaksi adjustment berhasil dibuat untuk koreksi transaksi #'.$originalTransaction->reference_number.'.');
 
         } catch (\Exception $e) {
             DB::rollback();
-            Log::error('Adjustment error: ' . $e->getMessage(), [
+            Log::error('Adjustment error: '.$e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'original_transaction_id' => $id,
-                'request' => $request->all()
+                'request' => $request->all(),
             ]);
+
             return redirect()->back()
-                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage())
+                ->with('error', 'Terjadi kesalahan: '.$e->getMessage())
                 ->withInput();
         }
     }
@@ -1019,7 +1032,7 @@ class KasKecilController extends Controller
         // Support filter by month and year (monthly report)
         $month = $request->get('month', now()->month);
         $year = $request->get('year', now()->year);
-        
+
         // If start_date and end_date provided, use them, otherwise use month/year
         if ($request->has('start_date') && $request->has('end_date')) {
             $startDate = $request->get('start_date');
@@ -1028,14 +1041,14 @@ class KasKecilController extends Controller
             $startDate = \Carbon\Carbon::create($year, $month, 1)->startOfMonth()->format('Y-m-d');
             $endDate = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d');
         }
-        
+
         $kasKecil = KasKecil::first();
-        
-        if (!$kasKecil) {
+
+        if (! $kasKecil) {
             return redirect()->route('kas-kecil.index')
                 ->with('error', 'Kas kecil tidak ditemukan.');
         }
-        
+
         // Get saldo awal bulan (balance before first transaction of the month)
         // Calculate by getting the last transaction before this month
         $lastTransactionBefore = $kasKecil->transactions()
@@ -1043,7 +1056,7 @@ class KasKecilController extends Controller
             ->orderBy('transaction_date', 'desc')
             ->orderBy('created_at', 'desc')
             ->first();
-        
+
         if ($lastTransactionBefore) {
             $balanceBeforeMonth = $lastTransactionBefore->balance_after;
         } else {
@@ -1052,7 +1065,7 @@ class KasKecilController extends Controller
                 ->orderBy('transaction_date', 'asc')
                 ->orderBy('created_at', 'asc')
                 ->first();
-            
+
             if ($firstTransaction) {
                 // Reverse calculate balance before first transaction
                 if ($firstTransaction->type === 'credit') {
@@ -1065,7 +1078,7 @@ class KasKecilController extends Controller
                 $balanceBeforeMonth = $kasKecil->current_balance;
             }
         }
-        
+
         // Optimasi: Hitung summary dalam satu query terpisah
         $summaryQuery = $this->applyKasKecilReportPeriod($kasKecil->transactions(), $startDate, $endDate)
             ->selectRaw('
@@ -1083,7 +1096,7 @@ class KasKecilController extends Controller
 
         $totalDebit = $summaryQuery->total_debit ?? 0;
         $totalCredit = $summaryQuery->total_credit ?? 0;
-        
+
         $summary = [
             'balance_before' => $balanceBeforeMonth,
             'total_debit' => $totalDebit,
@@ -1093,7 +1106,7 @@ class KasKecilController extends Controller
             'total_transactions' => $summaryQuery->total_transactions ?? 0,
             'month' => $month,
             'year' => $year,
-            'month_name' => \Carbon\Carbon::create($year, $month, 1)->format('F Y')
+            'month_name' => \Carbon\Carbon::create($year, $month, 1)->format('F Y'),
         ];
 
         $closedBookWatermark = BookPeriodService::rangeTouchesClosedMonth(
@@ -1110,7 +1123,7 @@ class KasKecilController extends Controller
         // Support filter by month and year
         $month = $request->get('month', now()->month);
         $year = $request->get('year', now()->year);
-        
+
         if ($request->has('start_date') && $request->has('end_date')) {
             $startDate = $request->get('start_date');
             $endDate = $request->get('end_date');
@@ -1118,21 +1131,21 @@ class KasKecilController extends Controller
             $startDate = \Carbon\Carbon::create($year, $month, 1)->startOfMonth()->format('Y-m-d');
             $endDate = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->format('Y-m-d');
         }
-        
+
         $kasKecil = KasKecil::first();
-        
-        if (!$kasKecil) {
+
+        if (! $kasKecil) {
             return redirect()->route('kas-kecil.index')
                 ->with('error', 'Kas kecil tidak ditemukan.');
         }
-        
+
         // Get saldo awal bulan
         $lastTransactionBefore = $kasKecil->transactions()
             ->whereDate('transaction_date', '<', $startDate)
             ->orderBy('transaction_date', 'desc')
             ->orderBy('created_at', 'desc')
             ->first();
-        
+
         if ($lastTransactionBefore) {
             $balanceBeforeMonth = $lastTransactionBefore->balance_after;
         } else {
@@ -1140,7 +1153,7 @@ class KasKecilController extends Controller
                 ->orderBy('transaction_date', 'asc')
                 ->orderBy('created_at', 'asc')
                 ->first();
-            
+
             if ($firstTransaction) {
                 if ($firstTransaction->type === 'credit') {
                     $balanceBeforeMonth = $firstTransaction->balance_after - $firstTransaction->amount;
@@ -1151,7 +1164,7 @@ class KasKecilController extends Controller
                 $balanceBeforeMonth = $kasKecil->current_balance;
             }
         }
-        
+
         // Optimasi: Hitung summary dalam satu query terpisah
         $summaryQuery = $this->applyKasKecilReportPeriod($kasKecil->transactions(), $startDate, $endDate)
             ->selectRaw('
@@ -1169,7 +1182,7 @@ class KasKecilController extends Controller
 
         $totalDebit = $summaryQuery->total_debit ?? 0;
         $totalCredit = $summaryQuery->total_credit ?? 0;
-        
+
         $summary = [
             'balance_before' => $balanceBeforeMonth,
             'total_debit' => $totalDebit,
@@ -1177,7 +1190,7 @@ class KasKecilController extends Controller
             'net_balance' => $totalCredit - $totalDebit,
             'balance_after' => $balanceBeforeMonth + ($totalCredit - $totalDebit),
             'total_transactions' => $summaryQuery->total_transactions ?? 0,
-            'month_name' => \Carbon\Carbon::create($year, $month, 1)->format('F Y')
+            'month_name' => \Carbon\Carbon::create($year, $month, 1)->format('F Y'),
         ];
 
         $closedBookWatermark = BookPeriodService::rangeTouchesClosedMonth(
@@ -1187,7 +1200,8 @@ class KasKecilController extends Controller
         );
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('kas-kecil.pdf', compact('kasKecil', 'transactions', 'summary', 'startDate', 'endDate', 'closedBookWatermark'));
-        $filename = 'laporan-kas-kecil-' . \Carbon\Carbon::create($year, $month, 1)->format('F-Y') . '.pdf';
+        $filename = 'laporan-kas-kecil-'.\Carbon\Carbon::create($year, $month, 1)->format('F-Y').'.pdf';
+
         return $pdf->download($filename);
     }
 
@@ -1242,7 +1256,7 @@ class KasKecilController extends Controller
     protected function authorizeKasKecilWorkflow(): void
     {
         $user = Auth::user();
-        if (!$user instanceof User) {
+        if (! $user instanceof User) {
             abort(403);
         }
         if ($user->hasRole('admin')) {

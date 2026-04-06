@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\BookPeriodClosure;
-use App\Models\Transaction;
 use App\Models\Pos;
-use App\Models\ExpenseRequest;
+use App\Models\Transaction;
 use App\Services\BookPeriodService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class ReportController extends Controller
 {
@@ -20,7 +20,7 @@ class ReportController extends Controller
         $posId = $request->get('pos_id');
 
         // Get all active POS
-        $allPos = Pos::where('is_active', true)->get();
+        $allPos = Cache::remember('active_pos_list', 3600, static fn () => Pos::active()->get());
 
         // Get all transactions in the date range
         $query = Transaction::with(['pos', 'incomeSource', 'ibadah'])
@@ -40,9 +40,9 @@ class ReportController extends Controller
 
         foreach ($transactions as $transaction) {
             $txPosId = $transaction->pos_id;
-            
+
             // Initialize POS balance if not exists
-            if (!isset($posBalances[$txPosId])) {
+            if (! isset($posBalances[$txPosId])) {
                 $posBalances[$txPosId] = 0;
             }
 
@@ -58,9 +58,9 @@ class ReportController extends Controller
             if ($transaction->type == 'INCOME') {
                 $sourceName = $transaction->incomeSource ? $transaction->incomeSource->name : 'Lainnya';
                 $ibadahName = $transaction->ibadah ? $transaction->ibadah->name : '';
-                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . ($ibadahName ? " (" . $ibadahName . ")" : "") . " - " . $transaction->description;
+                $uraian = 'Pemasukan - '.$transaction->pos->name.' - '.$sourceName.($ibadahName ? ' ('.$ibadahName.')' : '').' - '.$transaction->description;
             } else {
-                $uraian = "Pengeluaran - " . $transaction->pos->name . " - " . $transaction->description;
+                $uraian = 'Pengeluaran - '.$transaction->pos->name.' - '.$transaction->description;
             }
 
             $reportData[] = [
@@ -70,7 +70,7 @@ class ReportController extends Controller
                 'credit' => $credit,
                 'saldo' => $posBalances[$txPosId],
                 'type' => $transaction->type,
-                'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null
+                'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null,
             ];
         }
 
@@ -90,6 +90,7 @@ class ReportController extends Controller
             ->groupBy('income_source_id')
             ->map(function ($group) {
                 $first = $group->first();
+
                 return [
                     'name' => $first->incomeSource?->name ?? 'Lainnya',
                     'total' => $group->sum('amount'),
@@ -101,6 +102,7 @@ class ReportController extends Controller
             ->groupBy('ibadah_id')
             ->map(function ($group) {
                 $first = $group->first();
+
                 return [
                     'name' => $first->ibadah?->name ?? 'Tidak diisi',
                     'total' => $group->sum('amount'),
@@ -137,7 +139,7 @@ class ReportController extends Controller
         $posId = $request->get('pos_id');
 
         // Get all active POS
-        $allPos = Pos::where('is_active', true)->get();
+        $allPos = Cache::remember('active_pos_list', 3600, static fn () => Pos::active()->get());
 
         // Get all transactions in the date range
         $query = Transaction::with(['pos', 'incomeSource', 'ibadah'])
@@ -157,9 +159,9 @@ class ReportController extends Controller
 
         foreach ($transactions as $transaction) {
             $txPosId = $transaction->pos_id;
-            
+
             // Initialize POS balance if not exists
-            if (!isset($posBalances[$txPosId])) {
+            if (! isset($posBalances[$txPosId])) {
                 $posBalances[$txPosId] = 0;
             }
 
@@ -175,9 +177,9 @@ class ReportController extends Controller
             if ($transaction->type == 'INCOME') {
                 $sourceName = $transaction->incomeSource ? $transaction->incomeSource->name : 'Lainnya';
                 $ibadahName = $transaction->ibadah ? $transaction->ibadah->name : '';
-                $uraian = "Pemasukan - " . $transaction->pos->name . " - " . $sourceName . ($ibadahName ? " (" . $ibadahName . ")" : "") . " - " . $transaction->description;
+                $uraian = 'Pemasukan - '.$transaction->pos->name.' - '.$sourceName.($ibadahName ? ' ('.$ibadahName.')' : '').' - '.$transaction->description;
             } else {
-                $uraian = "Pengeluaran - " . $transaction->pos->name . " - " . $transaction->description;
+                $uraian = 'Pengeluaran - '.$transaction->pos->name.' - '.$transaction->description;
             }
 
             $reportData[] = [
@@ -187,7 +189,7 @@ class ReportController extends Controller
                 'credit' => $credit,
                 'saldo' => $posBalances[$txPosId],
                 'type' => $transaction->type,
-                'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null
+                'receipt_file' => $transaction->type == 'EXPENSE' ? $transaction->receipt_file : null,
             ];
         }
 
@@ -220,8 +222,8 @@ class ReportController extends Controller
             'closedBookWatermark'
         ));
 
-        $filename = 'laporan_keuangan_' . $startDate . '_to_' . $endDate . '.pdf';
-        
+        $filename = 'laporan_keuangan_'.$startDate.'_to_'.$endDate.'.pdf';
+
         return $pdf->download($filename);
     }
 }

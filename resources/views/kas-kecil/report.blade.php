@@ -35,9 +35,9 @@
         <form method="GET" action="{{ route('kas-kecil.report') }}" class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
                 <label class="block text-sm font-medium mb-2 opacity-90">Bulan</label>
-                <select name="month" class="w-full px-4 py-2.5 rounded-lg border-0 bg-white bg-opacity-20 text-white focus:bg-opacity-30 focus:ring-2 focus:ring-white">
+                <select name="month" class="w-full rounded-lg border border-white/40 bg-white px-4 py-2.5 text-gray-900 shadow-sm focus:border-white focus:outline-none focus:ring-2 focus:ring-white/80">
                     @for($i = 1; $i <= 12; $i++)
-                        <option value="{{ $i }}" {{ ($summary['month'] ?? now()->month) == $i ? 'selected' : '' }} class="text-gray-900">
+                        <option value="{{ $i }}" {{ ($summary['month'] ?? now()->month) == $i ? 'selected' : '' }}>
                             {{ \Carbon\Carbon::create()->month($i)->format('F') }}
                         </option>
                     @endfor
@@ -46,9 +46,9 @@
             
             <div>
                 <label class="block text-sm font-medium mb-2 opacity-90">Tahun</label>
-                <select name="year" class="w-full px-4 py-2.5 rounded-lg border-0 bg-white bg-opacity-20 text-white focus:bg-opacity-30 focus:ring-2 focus:ring-white">
+                <select name="year" class="w-full rounded-lg border border-white/40 bg-white px-4 py-2.5 text-gray-900 shadow-sm focus:border-white focus:outline-none focus:ring-2 focus:ring-white/80">
                     @for($y = now()->year; $y >= now()->year - 5; $y--)
-                        <option value="{{ $y }}" {{ ($summary['year'] ?? now()->year) == $y ? 'selected' : '' }} class="text-gray-900">
+                        <option value="{{ $y }}" {{ ($summary['year'] ?? now()->year) == $y ? 'selected' : '' }}>
                             {{ $y }}
                         </option>
                     @endfor

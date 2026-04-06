@@ -12,7 +12,6 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -22,14 +21,14 @@ class KasKecilPeriodSettlementService
 
     public static function bookCloseNote(int $year, int $month): string
     {
-        return self::BOOK_CLOSE_NOTE_PREFIX . sprintf('%04d-%02d', $year, $month);
+        return self::BOOK_CLOSE_NOTE_PREFIX.sprintf('%04d-%02d', $year, $month);
     }
 
     public static function offeringIncomeDescriptionForBookClose(int $year, int $month): string
     {
         $d = Carbon::createFromDate($year, $month, 1)->startOfMonth();
 
-        return 'Pengembalian sisa Kas Kecil ke Persembahan (tutup buku ' . BookPeriodService::formatPeriodId($d) . ')';
+        return 'Pengembalian sisa Kas Kecil ke Persembahan (tutup buku '.BookPeriodService::formatPeriodId($d).')';
     }
 
     /**
@@ -78,7 +77,7 @@ class KasKecilPeriodSettlementService
             throw ValidationException::withMessages([
                 'scope' => [
                     'Buku umum untuk periode ini sudah tutup. Sisa kas kecil harus dikembalikan ke Persembahan melalui jurnal buku umum. '
-                    . 'Tutup kas kecil bersamaan dengan buku umum (pilih keduanya), atau buka kembali buku umum untuk periode tersebut.',
+                    .'Tutup kas kecil bersamaan dengan buku umum (pilih keduanya), atau buka kembali buku umum untuk periode tersebut.',
                 ],
             ]);
         }
@@ -130,7 +129,7 @@ class KasKecilPeriodSettlementService
                 'amount' => $amount,
                 'description' => $descriptionKk,
                 'notes' => $note,
-                'reference_number' => 'KK-BC-' . strtoupper(Str::random(8)),
+                'reference_number' => 'KK-BC-'.strtoupper(Str::random(8)),
                 'transaction_type' => 'return_to_main_cash',
                 'transaction_date' => $end->toDateString(),
                 'balance_after' => 0,
@@ -227,117 +226,5 @@ class KasKecilPeriodSettlementService
         Cache::forget('total_pos_balance');
         Cache::forget('active_pos_list');
         Cache::forget('dashboard_stats');
-    }
-
-    /**
-     * Setelah berganti bulan: isi kas kecil dari Persembahan sebesar plafon bulanan jika belum ada transfer bulan ini.
-     * Dipanggil dari halaman kas kecil (orang pertama yang membuka bulan berjalan).
-     */
-    public static function tryAutoMonthlyBudgetTransferFromOffering(KasKecil $kas): bool
-    {
-        if ((float) $kas->monthly_budget <= 0.009) {
-            return false;
-        }
-
-        $rangeStart = now()->copy()->startOfMonth()->toDateString();
-        $rangeEnd = now()->copy()->endOfMonth()->toDateString();
-
-        $hasTransferThisMonth = KasKecilTransaction::query()
-            ->where('kas_kecil_id', $kas->id)
-            ->where('transaction_type', 'transfer_from_offering')
-            ->whereDate('transaction_date', '>=', $rangeStart)
-            ->whereDate('transaction_date', '<=', $rangeEnd)
-            ->exists();
-
-        if ($hasTransferThisMonth) {
-            return false;
-        }
-
-        $transferDate = now()->copy()->startOfMonth()->toDateString();
-
-        try {
-            BookPeriodService::ensureTransferOfferingOpen($transferDate);
-        } catch (ValidationException $e) {
-            Log::info('Transfer otomatis kas kecil dilewati (periode tutup buku).', [
-                'errors' => $e->errors(),
-            ]);
-
-            return false;
-        }
-
-        $userId = Auth::id() ?? User::query()->orderBy('id')->value('id');
-        if (! $userId) {
-            return false;
-        }
-
-        $amount = round((float) $kas->monthly_budget, 2);
-
-        $persembahanPos = Pos::query()->where('name', 'Persembahan')->first();
-        if (! $persembahanPos) {
-            return false;
-        }
-
-        if ((float) $persembahanPos->current_balance < $amount - 0.01) {
-            Log::warning('Transfer otomatis kas kecil gagal: saldo Persembahan kurang dari plafon.', [
-                'plafon' => $amount,
-                'saldo_persembahan' => $persembahanPos->current_balance,
-            ]);
-
-            return false;
-        }
-
-        $description = 'Transfer otomatis dari Persembahan — plafon awal bulan ' . now()->format('F Y');
-
-        $didTransfer = false;
-
-        DB::transaction(function () use ($kas, $persembahanPos, $amount, $userId, $transferDate, $description, &$didTransfer) {
-            $kasRow = KasKecil::query()->lockForUpdate()->whereKey($kas->id)->first();
-            $posRow = Pos::query()->lockForUpdate()->whereKey($persembahanPos->id)->first();
-
-            if (! $kasRow || ! $posRow || (float) $posRow->current_balance < $amount - 0.01) {
-                return;
-            }
-
-            $newKasKecilBalance = (float) $kasRow->current_balance + $amount;
-
-            KasKecilTransaction::create([
-                'kas_kecil_id' => $kasRow->id,
-                'user_id' => $userId,
-                'type' => 'credit',
-                'amount' => $amount,
-                'description' => $description,
-                'transaction_type' => 'transfer_from_offering',
-                'transaction_date' => $transferDate,
-                'balance_after' => $newKasKecilBalance,
-                'is_approved' => true,
-                'approved_by' => $userId,
-                'approved_at' => now(),
-            ]);
-
-            Transaction::create([
-                'pos_id' => $posRow->id,
-                'type' => 'EXPENSE',
-                'amount' => $amount,
-                'description' => 'Transfer ke Kas Kecil: ' . $description,
-                'transaction_date' => $transferDate,
-            ]);
-
-            $kasRow->increment('current_balance', $amount);
-            $posRow->decrement('current_balance', $amount);
-
-            $kasRow->refresh();
-            $kasRow->recalculateBalance();
-            $kasRow->clearCache();
-
-            $didTransfer = true;
-        });
-
-        if ($didTransfer) {
-            Cache::forget('total_pos_balance');
-            Cache::forget('active_pos_list');
-            Cache::forget('dashboard_stats');
-        }
-
-        return $didTransfer;
     }
 }

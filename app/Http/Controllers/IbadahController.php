@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Ibadah;
+use App\Support\ReferenceDataCache;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class IbadahController extends Controller
@@ -11,6 +12,7 @@ class IbadahController extends Controller
     public function index()
     {
         $ibadah = Ibadah::orderBy('sort_order')->orderBy('name')->paginate(15);
+
         return view('ibadah.index', compact('ibadah'));
     }
 
@@ -34,6 +36,8 @@ class IbadahController extends Controller
             'is_active' => $request->has('is_active'),
         ]);
 
+        ReferenceDataCache::forgetIbadah();
+
         return redirect()->route('ibadah.index')
             ->with('success', 'Jenis ibadah berhasil ditambahkan!');
     }
@@ -41,6 +45,7 @@ class IbadahController extends Controller
     public function edit($id)
     {
         $ibadah = Ibadah::findOrFail($id);
+
         return view('ibadah.edit', compact('ibadah'));
     }
 
@@ -49,7 +54,7 @@ class IbadahController extends Controller
         $ibadah = Ibadah::findOrFail($id);
 
         $request->validate([
-            'name' => 'required|string|max:255|unique:ibadah,name,' . $id,
+            'name' => 'required|string|max:255|unique:ibadah,name,'.$id,
             'sort_order' => 'nullable|integer|min:0',
             'is_active' => 'boolean',
         ]);
@@ -59,6 +64,8 @@ class IbadahController extends Controller
             'sort_order' => $request->sort_order ?? $ibadah->sort_order,
             'is_active' => $request->has('is_active'),
         ]);
+
+        ReferenceDataCache::forgetIbadah();
 
         return redirect()->route('ibadah.index')
             ->with('success', 'Jenis ibadah berhasil diperbarui!');
@@ -79,6 +86,8 @@ class IbadahController extends Controller
 
         $ibadah->delete();
 
+        ReferenceDataCache::forgetIbadah();
+
         return redirect()->route('ibadah.index')
             ->with('success', 'Jenis ibadah berhasil dihapus!');
     }
@@ -87,8 +96,10 @@ class IbadahController extends Controller
     {
         $ibadah = Ibadah::findOrFail($id);
         $ibadah->update([
-            'is_active' => !$ibadah->is_active,
+            'is_active' => ! $ibadah->is_active,
         ]);
+
+        ReferenceDataCache::forgetIbadah();
 
         $status = $ibadah->is_active ? 'diaktifkan' : 'dinonaktifkan';
 

@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\ExpenseRequest;
-use App\Models\Transaction;
 use App\Models\Pos;
+use App\Models\Transaction;
 use App\Services\BookPeriodService;
+use App\Support\ReferenceDataCache;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Facades\Cache;
 
 class ApprovalController extends Controller
 {
@@ -47,7 +48,7 @@ class ApprovalController extends Controller
             ->paginate($perPage, ['*'], 'rejected_page')
             ->withQueryString();
 
-        $posList = Pos::query()->active()->orderBy('name')->get();
+        $posList = ReferenceDataCache::activePosOrderedByName();
 
         return view('approval.index', compact(
             'pendingRequests',
@@ -91,7 +92,7 @@ class ApprovalController extends Controller
         if ((float) $pos->current_balance < (float) $expenseRequest->amount) {
             return response()->json([
                 'success' => false,
-                'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+                'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp '.number_format((float) $pos->current_balance, 0, ',', '.').'.',
             ], 422);
         }
 
@@ -103,6 +104,7 @@ class ApprovalController extends Controller
 
             if ($expenseRequest->status !== 'pending') {
                 DB::rollBack();
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Pengajuan sudah diproses sebelumnya',
@@ -113,16 +115,17 @@ class ApprovalController extends Controller
 
             if ((float) $pos->current_balance < (float) $expenseRequest->amount) {
                 DB::rollBack();
+
                 return response()->json([
                     'success' => false,
-                    'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+                    'message' => 'Saldo POS tidak mencukupi untuk menyetujui pengajuan ini. Saldo tersedia: Rp '.number_format((float) $pos->current_balance, 0, ',', '.').'.',
                 ], 422);
             }
 
             $expenseRequest->update([
                 'status' => 'approved',
                 'approved_at' => now(),
-                'notes' => $request->notes
+                'notes' => $request->notes,
             ]);
 
             $pos->decrement('current_balance', (float) $expenseRequest->amount);
@@ -133,7 +136,7 @@ class ApprovalController extends Controller
                 'amount' => $expenseRequest->amount,
                 'description' => $expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
-                'transaction_date' => $expenseRequest->created_at->toDateString()
+                'transaction_date' => $expenseRequest->created_at->toDateString(),
             ]);
 
             DB::commit();
@@ -147,7 +150,7 @@ class ApprovalController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Pengajuan berhasil disetujui!'
+                'message' => 'Pengajuan berhasil disetujui!',
             ]);
         } catch (ValidationException $e) {
             DB::rollBack();
@@ -159,9 +162,10 @@ class ApprovalController extends Controller
             ], 422);
         } catch (\Exception $e) {
             DB::rollback();
+
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan: ' . $e->getMessage()
+                'message' => 'Terjadi kesalahan: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -169,11 +173,11 @@ class ApprovalController extends Controller
     public function reject(Request $request, $id)
     {
         $expenseRequest = ExpenseRequest::findOrFail($id);
-        
+
         if ($expenseRequest->status !== 'pending') {
             return response()->json([
                 'success' => false,
-                'message' => 'Pengajuan sudah diproses sebelumnya'
+                'message' => 'Pengajuan sudah diproses sebelumnya',
             ]);
         }
 
@@ -181,7 +185,7 @@ class ApprovalController extends Controller
         $expenseRequest->update([
             'status' => 'rejected',
             'rejected_at' => now(),
-            'notes' => $request->notes
+            'notes' => $request->notes,
         ]);
 
         // Clear cache (pending count di dashboard bisa tertinggal)
@@ -190,7 +194,7 @@ class ApprovalController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Pengajuan berhasil ditolak!'
+            'message' => 'Pengajuan berhasil ditolak!',
         ]);
     }
 }

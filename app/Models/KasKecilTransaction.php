@@ -4,11 +4,39 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class KasKecilTransaction extends Model
 {
+    public const CACHE_KEY_MISSING_RECEIPT_PREFIX = 'kas_kecil_missing_receipt:';
+
+    public const CACHE_KEY_PENDING_REALIZATION_PREFIX = 'kas_kecil_pending_realization:';
+
     protected $table = 'kas_kecil_transactions';
-    
+
+    protected static function booted(): void
+    {
+        $forgetKasKecilAggregates = function (self $tx): void {
+            $id = (int) $tx->kas_kecil_id;
+            Cache::forget(self::missingReceiptCountCacheKey($id));
+            Cache::forget(self::pendingRealizationCountCacheKey($id));
+        };
+
+        static::saved($forgetKasKecilAggregates);
+        static::deleted($forgetKasKecilAggregates);
+    }
+
+    /** Kunci cache badge pengeluaran tanpa nota (per kas kecil + bulan). */
+    public static function missingReceiptCountCacheKey(int $kasKecilId): string
+    {
+        return self::CACHE_KEY_MISSING_RECEIPT_PREFIX.now()->format('Y-m').':'.$kasKecilId;
+    }
+
+    public static function pendingRealizationCountCacheKey(int $kasKecilId): string
+    {
+        return self::CACHE_KEY_PENDING_REALIZATION_PREFIX.now()->format('Y-m').':'.$kasKecilId;
+    }
+
     protected $fillable = [
         'kas_kecil_id',
         'user_id',
@@ -111,7 +139,7 @@ class KasKecilTransaction extends Model
      */
     public function getFormattedAmountAttribute(): string
     {
-        return 'Rp ' . number_format((float)$this->amount, 0, ',', '.');
+        return 'Rp '.number_format((float) $this->amount, 0, ',', '.');
     }
 
     /**
@@ -119,7 +147,7 @@ class KasKecilTransaction extends Model
      */
     public function getTransactionTypeLabelAttribute(): string
     {
-        return match($this->transaction_type) {
+        return match ($this->transaction_type) {
             'initial_balance' => 'Saldo Awal',
             'transfer_from_offering' => 'Transfer dari Persembahan',
             'expense' => 'Pengeluaran',

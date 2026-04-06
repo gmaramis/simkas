@@ -9,8 +9,8 @@ use App\Models\KasKecilCategory;
 use App\Models\Pos;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class SimkasApplicationTest extends TestCase
@@ -31,14 +31,15 @@ class SimkasApplicationTest extends TestCase
         $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $permissions = [
             'manage-users', 'manage-pos', 'manage-income-sources', 'view-all-transactions',
-            'create-transactions', 'approve-expenses', 'approve-expense-request', 'realize-expenses',
+            'create-transactions', 'access-kas-kecil', 'manage-kas-kecil-categories', 'view-youth-fund', 'manage-youth-fund-transactions',
+            'approve-expenses', 'approve-expense-request', 'realize-expenses',
             'manage-reimbursements', 'view-reports', 'export-reports', 'manage-kas-kecil',
             'manage-book-periods',
             'manage-setup', 'view-setup', 'setup-initial-balance',
         ];
-        foreach ($permissions as $name) {
+        collect($permissions)->each(function (string $name): void {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
+        });
         $admin->syncPermissions(Permission::all());
 
         // Admin user
@@ -107,10 +108,136 @@ class SimkasApplicationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_release_notes_index_loads_when_authenticated(): void
+    {
+        $response = $this->actingAs($this->adminUser)->get(route('release-notes.index'));
+        $response->assertStatus(200);
+        $response->assertSee(config('simkas.version'), false);
+    }
+
     public function test_transactions_page_loads(): void
     {
         $response = $this->actingAs($this->adminUser)->get(route('transactions.index'));
         $response->assertStatus(200);
+    }
+
+    public function test_dana_youth_page_loads_when_youth_pos_exists(): void
+    {
+        $this->seedYouthFundPosForTests();
+
+        $response = $this->actingAs($this->adminUser)->get(route('youth-fund.index'));
+        $response->assertStatus(200);
+        $response->assertSee('Dana Youth', false);
+    }
+
+    public function test_dana_sosial_page_loads_when_social_pos_exists(): void
+    {
+        $this->seedSocialFundPosForTests();
+
+        $response = $this->actingAs($this->adminUser)->get(route('social-fund.index'));
+        $response->assertStatus(200);
+        $response->assertSee('Dana Sosial', false);
+    }
+
+    public function test_youth_pastor_sees_youth_dashboard_and_cannot_access_transactions(): void
+    {
+        $this->seedYouthFundPosForTests();
+
+        $this->ensurePermissionsExistForWeb(['view-youth-fund', 'manage-youth-fund-transactions']);
+
+        $youthPastorRole = Role::firstOrCreate(['name' => 'youth-pastor', 'guard_name' => 'web']);
+        $youthPastorRole->syncPermissions(['view-youth-fund', 'manage-youth-fund-transactions']);
+
+        $youthPastor = User::factory()->create([
+            'email' => 'youthpastor@test.com',
+            'name' => 'Youth Pastor Test',
+        ]);
+        $youthPastor->assignRole('youth-pastor');
+
+        $this->actingAs($youthPastor)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Dana Youth', false)
+            ->assertDontSee(route('kas-kecil.index'), false);
+
+        $this->actingAs($youthPastor)->get(route('transactions.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($youthPastor)->get(route('youth-fund.index'))
+            ->assertStatus(200)
+            ->assertSee('Dana Youth', false);
+
+        $this->actingAs($youthPastor)->get(route('kas-kecil.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($youthPastor)->get(route('realization.index'))
+            ->assertStatus(200);
+    }
+
+    public function test_koordinator_sosial_sees_social_dashboard_and_cannot_access_transactions(): void
+    {
+        $this->seedSocialFundPosForTests();
+
+        $this->ensurePermissionsExistForWeb(['view-social-fund', 'manage-social-fund-transactions']);
+
+        $role = Role::firstOrCreate(['name' => 'koordinator-sosial', 'guard_name' => 'web']);
+        $role->syncPermissions(['view-social-fund', 'manage-social-fund-transactions']);
+
+        $user = User::factory()->create([
+            'email' => 'sosial@test.com',
+            'name' => 'Koordinator Sosial Test',
+        ]);
+        $user->assignRole('koordinator-sosial');
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Dana Sosial', false)
+            ->assertDontSee(route('kas-kecil.index'), false);
+
+        $this->actingAs($user)->get(route('transactions.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($user)->get(route('social-fund.index'))
+            ->assertStatus(200)
+            ->assertSee('Dana Sosial', false);
+
+        $this->actingAs($user)->get(route('kas-kecil.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($user)->get(route('realization.index'))
+            ->assertStatus(200);
+    }
+
+    public function test_staff_kantor_sees_kas_dashboard_and_cannot_access_full_finance(): void
+    {
+        $this->ensurePermissionsExistForWeb(['access-kas-kecil', 'manage-kas-kecil-categories']);
+
+        $role = Role::firstOrCreate(['name' => 'staff-kantor', 'guard_name' => 'web']);
+        $role->syncPermissions(['access-kas-kecil', 'manage-kas-kecil-categories']);
+
+        $staff = User::factory()->create([
+            'email' => 'staffkantor@test.com',
+            'name' => 'Staff Kantor Test',
+        ]);
+        $staff->assignRole('staff-kantor');
+
+        $this->actingAs($staff)->get(route('dashboard'))
+            ->assertStatus(200)
+            ->assertSee('Buka Kas Kecil', false);
+
+        $this->actingAs($staff)->get(route('transactions.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($staff)->get(route('approval.index'))
+            ->assertStatus(403);
+
+        $this->actingAs($staff)->get(route('kas-kecil.index'))
+            ->assertStatus(200);
+
+        $this->actingAs($staff)->get(route('kas-kecil.categories.index'))
+            ->assertStatus(200);
+
+        $this->actingAs($staff)->get(route('kas-kecil.settings'))
+            ->assertStatus(403);
     }
 
     public function test_approval_page_loads(): void
@@ -299,5 +426,21 @@ class SimkasApplicationTest extends TestCase
     {
         $response = $this->actingAs($this->adminUser)->get(route('book-periods.index'));
         $response->assertStatus(200);
+    }
+
+    private function seedYouthFundPosForTests(): void
+    {
+        Pos::firstOrCreate(
+            ['name' => \App\Services\YouthFundService::POS_NAME],
+            ['description' => 'Youth test', 'current_balance' => 0, 'is_active' => true]
+        );
+    }
+
+    private function seedSocialFundPosForTests(): void
+    {
+        Pos::firstOrCreate(
+            ['name' => \App\Services\SocialFundService::POS_NAME],
+            ['description' => 'Sosial test', 'current_balance' => 0, 'is_active' => true]
+        );
     }
 }

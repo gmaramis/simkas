@@ -58,7 +58,7 @@
             </div>
 
             <div>
-                <label for="monthly_budget" class="mb-1 block text-sm font-medium text-gray-700">Plafon bulanan (transfer otomatis tanggal 1)</label>
+                <label for="monthly_budget" class="mb-1 block text-sm font-medium text-gray-700">Plafon bulanan (acuan anggaran kas kecil)</label>
                 <div @class([
                     'flex overflow-hidden rounded-lg border bg-white transition-shadow focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/25',
                     'border-gray-300' => !$errors->has('monthly_budget') && !$errors->has('monthly_budget_numeric'),
@@ -73,7 +73,7 @@
                         inputmode="numeric" autocomplete="off" placeholder="Masukkan nominal plafon (contoh: 3.000.000)">
                     <input type="hidden" name="monthly_budget_numeric" id="monthly_budget_numeric" value="{{ old('monthly_budget_numeric', $kasKecil->monthly_budget) }}">
                 </div>
-                <p class="mt-1 text-xs text-gray-500">Digunakan untuk isi otomatis dari Persembahan di awal bulan (jika belum ada transfer manual dan saldo mencukupi).</p>
+                <p class="mt-1 text-xs text-gray-500">Angka ini dipakai sebagai acuan/sisa anggaran di laporan kas kecil. Transfer uang dari Persembahan ke kas kecil dilakukan manual oleh bendahara lewat tombol transfer di halaman Kas Kecil.</p>
                 @error('monthly_budget')
                     <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                 @enderror

@@ -2,21 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\ExpenseRequest;
-use App\Models\Transaction;
 use App\Models\Pos;
 use App\Models\Reimbursement;
 use App\Models\ReimbursementItem;
-use App\Services\FonnteService;
+use App\Models\Transaction;
 use App\Services\BookPeriodService;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
+use App\Services\FonnteService;
+use App\Support\FundRealizationAccess;
+use App\Support\LimitedFundCoordinatorAccess;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class RealizationController extends Controller
 {
@@ -31,31 +33,59 @@ class RealizationController extends Controller
         $timelinePerPage = max(5, min(50, (int) $request->get('per_page', 10)));
         $listPerPage = max(5, min(50, (int) $request->get('list_per_page', 15)));
 
-        $approvedRequests = ExpenseRequest::withRelations()
+        $restrictLimitedFund = LimitedFundCoordinatorAccess::restrictedToLimitedFundCoordinator($request->user());
+        $allowedFundPosIds = FundRealizationAccess::allowedFundPosIds($request->user());
+
+        $approvedBase = ExpenseRequest::withRelations()
             ->approved()
-            ->notRealized()
+            ->notRealized();
+        if ($restrictLimitedFund) {
+            $approvedBase->where('user_id', $request->user()->id);
+            if ($allowedFundPosIds !== []) {
+                $approvedBase->whereIn('pos_id', $allowedFundPosIds);
+            }
+        }
+        $approvedRequests = $approvedBase
             ->orderBy('approved_at', 'desc')
             ->paginate($listPerPage, ['*'], 'pending_page')
             ->withQueryString();
 
-        $realizedRequests = ExpenseRequest::withRelations()
+        $realizedBase = ExpenseRequest::withRelations()
             ->approved()
-            ->realized()
+            ->realized();
+        if ($restrictLimitedFund) {
+            $realizedBase->where('user_id', $request->user()->id);
+            if ($allowedFundPosIds !== []) {
+                $realizedBase->whereIn('pos_id', $allowedFundPosIds);
+            }
+        }
+        $realizedRequests = $realizedBase
             ->orderBy('realized_at', 'desc')
             ->paginate($listPerPage, ['*'], 'realized_page')
             ->withQueryString();
 
-        $groupedRealizationsPaginated = $this->buildGroupedTimelinePaginator($request, $timelinePerPage);
+        if ($restrictLimitedFund) {
+            $request->merge([
+                'user_id' => $request->user()->id,
+            ]);
+            if (count($allowedFundPosIds) === 1) {
+                $request->merge(['pos_id' => $allowedFundPosIds[0]]);
+            }
+        }
+        $timelinePosFilter = $restrictLimitedFund && count($allowedFundPosIds) > 1
+            ? $allowedFundPosIds
+            : null;
+        $groupedRealizationsPaginated = $this->buildGroupedTimelinePaginator($request, $timelinePerPage, $timelinePosFilter);
 
         // Optimasi: Cache filter options yang jarang berubah
         $users = Cache::remember('realization_users_list', 1800, function () {
-            return \App\Models\User::whereHas('expenseRequests', function($query) {
+            return \App\Models\User::whereHas('expenseRequests', function ($query) {
                 $query->whereNotNull('realized_at');
             })->orderBy('name')->get();
         });
 
         $posList = Cache::remember('realization_pos_list', 1800, function () {
-            return Pos::whereHas('transactions', function($query) {
+            return Pos::whereHas('transactions', function ($query) {
                 $query->where('type', 'EXPENSE')->whereNotNull('reference_id');
             })->orderBy('name')->get();
         });
@@ -72,8 +102,8 @@ class RealizationController extends Controller
         ];
 
         return view('realization.index', compact(
-            'approvedRequests', 
-            'realizedRequests', 
+            'approvedRequests',
+            'realizedRequests',
             'groupedRealizationsPaginated',
             'users',
             'posList',
@@ -84,7 +114,7 @@ class RealizationController extends Controller
     /**
      * Timeline: paginasi per pengajuan (reference_id) tanpa memuat semua transaksi ke memori.
      */
-    protected function buildGroupedTimelinePaginator(Request $request, int $perPage): LengthAwarePaginator
+    protected function buildGroupedTimelinePaginator(Request $request, int $perPage, ?array $restrictPosIds = null): LengthAwarePaginator
     {
         $pageName = 'page';
         $baseQuery = Transaction::query()
@@ -106,14 +136,16 @@ class RealizationController extends Controller
             $uid = (int) $request->user_id;
             $baseQuery->whereHas('expenseRequest', static fn ($q) => $q->where('user_id', $uid));
         }
-        if ($request->filled('pos_id')) {
+        if ($restrictPosIds !== null && $restrictPosIds !== []) {
+            $baseQuery->whereIn('pos_id', $restrictPosIds);
+        } elseif ($request->filled('pos_id')) {
             $baseQuery->where('pos_id', (int) $request->pos_id);
         }
         if ($search = trim((string) $request->get('search'))) {
             $baseQuery->where(function ($query) use ($search) {
-                $query->where('description', 'LIKE', '%' . $search . '%')
+                $query->where('description', 'LIKE', '%'.$search.'%')
                     ->orWhereHas('expenseRequest', function ($q2) use ($search) {
-                        $q2->where('description', 'LIKE', '%' . $search . '%');
+                        $q2->where('description', 'LIKE', '%'.$search.'%');
                         if (is_numeric($search)) {
                             $q2->orWhere('id', (int) $search);
                         }
@@ -169,7 +201,7 @@ class RealizationController extends Controller
                 return null;
             }
             $expenseRequest = $transactions->first()->expenseRequest;
-            if (!$expenseRequest) {
+            if (! $expenseRequest) {
                 return null;
             }
             $sorted = $transactions->sortByDesc('created_at')->values();
@@ -201,11 +233,13 @@ class RealizationController extends Controller
     {
         // Optimasi: Gunakan withRelations scope
         $expenseRequest = ExpenseRequest::withRelations()->findOrFail($id);
-        
+
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
         if ($expenseRequest->status !== 'approved' || $expenseRequest->realized_at) {
             return redirect()->route('realization.index')->with('error', 'Pengajuan tidak dapat direalisasi');
         }
-        
+
         return view('realization.show', compact('expenseRequest'));
     }
 
@@ -213,11 +247,13 @@ class RealizationController extends Controller
     {
         // Optimasi: Gunakan withRelations scope
         $expenseRequest = ExpenseRequest::withRelations()->findOrFail($id);
-        
-        if (!$expenseRequest->realized_at) {
+
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
+        if (! $expenseRequest->realized_at) {
             return redirect()->route('realization.index')->with('error', 'Pengajuan belum direalisasi');
         }
-        
+
         return view('realization.detail', compact('expenseRequest'));
     }
 
@@ -244,8 +280,11 @@ class RealizationController extends Controller
 
             $expenseRequest = ExpenseRequest::whereKey($id)->lockForUpdate()->firstOrFail();
 
-            if (!$this->canRealize($expenseRequest)) {
+            FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
+            if (! $this->canRealize($expenseRequest)) {
                 DB::rollBack();
+
                 return $this->rejectRealization($expenseRequest);
             }
 
@@ -286,7 +325,7 @@ class RealizationController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan: ' . $e->getMessage(),
+                'message' => 'Terjadi kesalahan: '.$e->getMessage(),
             ], 500);
         }
 
@@ -301,7 +340,8 @@ class RealizationController extends Controller
     public function downloadReceipt($id, $type = 'purchase')
     {
         $expenseRequest = ExpenseRequest::findOrFail($id);
-        
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
         $filePath = null;
         if ($type === 'purchase') {
             $filePath = $expenseRequest->purchase_receipt_file;
@@ -310,47 +350,48 @@ class RealizationController extends Controller
         } elseif ($type === 'excess') {
             $filePath = $expenseRequest->excess_receipt_file;
         }
-        
-        if (!$filePath) {
+
+        if (! $filePath) {
             return redirect()->back()->with('error', 'File nota tidak ditemukan');
         }
 
         $file = Storage::disk('public')->get($filePath);
         $fileName = basename($filePath);
         $mimeType = mime_content_type(Storage::disk('public')->path($filePath));
-        
+
         return response($file, 200, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"'
+            'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
         ]);
     }
 
     public function previewReceipt($id, $type = 'purchase')
     {
         $expenseRequest = ExpenseRequest::findOrFail($id);
-        
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
         $filePath = null;
         if ($type === 'purchase') {
             $filePath = $expenseRequest->purchase_receipt_file;
         } elseif ($type === 'return') {
             $filePath = $expenseRequest->return_receipt_file;
         }
-        
-        if (!$filePath) {
+
+        if (! $filePath) {
             return response()->json(['error' => 'File nota tidak ditemukan'], 404);
         }
 
         $fullPath = Storage::disk('public')->path($filePath);
-        
-        if (!file_exists($fullPath)) {
+
+        if (! file_exists($fullPath)) {
             return response()->json(['error' => 'File tidak ditemukan'], 404);
         }
 
         $mimeType = mime_content_type($fullPath);
-        
+
         return response()->file($fullPath, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline'
+            'Content-Disposition' => 'inline',
         ]);
     }
 
@@ -359,38 +400,39 @@ class RealizationController extends Controller
         Log::info('createReimbursement method called', [
             'expense_request_id' => $expenseRequest->id,
             'real_amount' => $realAmount,
-            'requested_amount' => $expenseRequest->amount
+            'requested_amount' => $expenseRequest->amount,
         ]);
-        
+
         // Check if reimbursement already exists
         $existingReimbursement = Reimbursement::where('expense_request_id', $expenseRequest->id)->first();
         if ($existingReimbursement) {
             Log::info('Reimbursement already exists, skipping creation', [
                 'expense_request_id' => $expenseRequest->id,
-                'existing_reimbursement_id' => $existingReimbursement->id
+                'existing_reimbursement_id' => $existingReimbursement->id,
             ]);
+
             return $existingReimbursement;
         }
-        
+
         // Calculate the excess amount that needs to be reimbursed
         $excessAmount = $realAmount - $expenseRequest->amount;
-        
+
         Log::info('Creating reimbursement record', [
             'expense_request_id' => $expenseRequest->id,
             'user_id' => $expenseRequest->user_id,
-            'excess_amount' => $excessAmount
+            'excess_amount' => $excessAmount,
         ]);
-        
+
         // Create reimbursement record
         $reimbursement = Reimbursement::create([
             'expense_request_id' => $expenseRequest->id,
             'user_id' => $expenseRequest->user_id,
             'amount' => $excessAmount, // Only the excess amount needs to be reimbursed
-            'status' => 'pending'
+            'status' => 'pending',
         ]);
 
         Log::info('Reimbursement record created', [
-            'reimbursement_id' => $reimbursement->id
+            'reimbursement_id' => $reimbursement->id,
         ]);
 
         // Create reimbursement items
@@ -398,33 +440,33 @@ class RealizationController extends Controller
             'reimbursement_id' => $reimbursement->id,
             'type' => 'excess',
             'amount' => $excessAmount,
-            'description' => 'Pembelian lebih dari pengajuan: ' . $expenseRequest->description
+            'description' => 'Pembelian lebih dari pengajuan: '.$expenseRequest->description,
         ]);
 
         Log::info('Reimbursement item created', [
             'reimbursement_item_id' => $reimbursementItem->id,
-            'reimbursement_id' => $reimbursement->id
+            'reimbursement_id' => $reimbursement->id,
         ]);
 
         // Send WhatsApp notification to head pastor
         try {
             $this->sendReimbursementNotification($reimbursement);
             Log::info('WhatsApp notification sent for reimbursement', [
-                'reimbursement_id' => $reimbursement->id
+                'reimbursement_id' => $reimbursement->id,
             ]);
         } catch (\Exception $e) {
             Log::error('Failed to send WhatsApp notification for reimbursement', [
                 'reimbursement_id' => $reimbursement->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
-        
+
         return $reimbursement;
     }
 
     private function sendReimbursementNotification($reimbursement)
     {
-        $fonnteService = new FonnteService();
+        $fonnteService = new FonnteService;
         $fonnteService->sendReimbursementNotification($reimbursement);
     }
 
@@ -433,16 +475,16 @@ class RealizationController extends Controller
      */
     private function logRealizationStart($id, Request $request): void
     {
-        file_put_contents(storage_path('logs/realization_debug.log'), 
-            "REALIZATION METHOD CALLED at " . now() . "\n" .
-            "ID: " . $id . "\n" .
-            "Request Data: " . json_encode($request->all()) . "\n" .
+        file_put_contents(storage_path('logs/realization_debug.log'),
+            'REALIZATION METHOD CALLED at '.now()."\n".
+            'ID: '.$id."\n".
+            'Request Data: '.json_encode($request->all())."\n".
             "---\n", FILE_APPEND);
-        
+
         Log::info('REALIZATION METHOD CALLED', [
             'id' => $id,
             'request_data' => $request->all(),
-            'timestamp' => now()
+            'timestamp' => now(),
         ]);
     }
 
@@ -451,7 +493,7 @@ class RealizationController extends Controller
      */
     private function canRealize(ExpenseRequest $expenseRequest): bool
     {
-        return $expenseRequest->status === 'approved' && !$expenseRequest->realized_at;
+        return $expenseRequest->status === 'approved' && ! $expenseRequest->realized_at;
     }
 
     /**
@@ -462,12 +504,12 @@ class RealizationController extends Controller
         Log::info('REALIZATION REJECTED', [
             'id' => $expenseRequest->id,
             'status' => $expenseRequest->status,
-            'realized_at' => $expenseRequest->realized_at
+            'realized_at' => $expenseRequest->realized_at,
         ]);
-        
+
         return response()->json([
             'success' => false,
-            'message' => 'Pengajuan tidak dapat direalisasi'
+            'message' => 'Pengajuan tidak dapat direalisasi',
         ]);
     }
 
@@ -490,14 +532,15 @@ class RealizationController extends Controller
                 'purchase_receipt_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:2048',
                 'remaining_amount_numeric' => 'nullable|numeric|min:0',
                 'excess_amount_numeric' => 'nullable|numeric|min:0',
-                'realization_notes' => 'nullable|string|max:500'
+                'realization_notes' => 'nullable|string|max:500',
             ]);
+
             return true;
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi gagal',
-                'errors' => $e->errors()
+                'errors' => $e->errors(),
             ], 422);
         }
     }
@@ -512,15 +555,15 @@ class RealizationController extends Controller
         } catch (\Exception $e) {
             return ['error' => response()->json([
                 'success' => false,
-                'message' => 'Gagal mengupload file: ' . $e->getMessage()
+                'message' => 'Gagal mengupload file: '.$e->getMessage(),
             ], 500)];
         }
-        
+
         $returnReceiptPath = null;
         if ($request->hasFile('return_receipt_file')) {
             $returnReceiptPath = $request->file('return_receipt_file')->store('receipts', 'public');
         }
-        
+
         $excessReceiptPath = null;
         if ($request->hasFile('excess_receipt_file')) {
             $excessReceiptPath = $request->file('excess_receipt_file')->store('receipts', 'public');
@@ -529,7 +572,7 @@ class RealizationController extends Controller
         return [
             'purchase_receipt' => $purchaseReceiptPath,
             'return_receipt' => $returnReceiptPath,
-            'excess_receipt' => $excessReceiptPath
+            'excess_receipt' => $excessReceiptPath,
         ];
     }
 
@@ -547,10 +590,10 @@ class RealizationController extends Controller
                 'return_receipt_file' => $filePaths['return_receipt'],
                 'excess_amount' => $request->input('excess_amount_numeric'),
                 'excess_receipt_file' => $filePaths['excess_receipt'],
-                'realization_notes' => $request->input('realization_notes')
+                'realization_notes' => $request->input('realization_notes'),
             ]);
         } catch (\Exception $e) {
-            throw new \Exception('Gagal menyimpan data: ' . $e->getMessage());
+            throw new \Exception('Gagal menyimpan data: '.$e->getMessage());
         }
     }
 
@@ -563,8 +606,8 @@ class RealizationController extends Controller
         $existingTransaction = Transaction::where('reference_id', $expenseRequest->id)
             ->where('amount', $expenseRequest->amount) // Transaksi dari approval seharusnya sesuai dengan amount yang diajukan
             ->first();
-        
-        if (!$existingTransaction) {
+
+        if (! $existingTransaction) {
             // Jika belum ada transaksi dari approval, buat transaksi baru dengan realAmount
             Transaction::create([
                 'pos_id' => $expenseRequest->pos_id,
@@ -573,14 +616,14 @@ class RealizationController extends Controller
                 'description' => $expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
                 'receipt_file' => $filePaths['purchase_receipt'],
-                'transaction_date' => now()->toDateString() // Tanggal realisasi
+                'transaction_date' => now()->toDateString(), // Tanggal realisasi
             ]);
         } else {
             // Jika sudah ada transaksi dari approval, JANGAN di-update
             // Hanya update receipt_file dan transaction_date untuk audit trail
             $existingTransaction->update([
                 'receipt_file' => $filePaths['purchase_receipt'],
-                'transaction_date' => now()->toDateString() // Update tanggal realisasi
+                'transaction_date' => now()->toDateString(), // Update tanggal realisasi
             ]);
         }
 
@@ -591,13 +634,13 @@ class RealizationController extends Controller
                 'pos_id' => $expenseRequest->pos_id,
                 'type' => 'INCOME',
                 'amount' => $remainingAmount,
-                'description' => 'Pengembalian sisa dari: ' . $expenseRequest->description,
+                'description' => 'Pengembalian sisa dari: '.$expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
                 'receipt_file' => $filePaths['return_receipt'],
-                'transaction_date' => now()->toDateString() // Tanggal realisasi
+                'transaction_date' => now()->toDateString(), // Tanggal realisasi
             ]);
         }
-        
+
         // Create excess transaction if needed
         $excessAmount = $request->input('excess_amount_numeric');
         if ($excessAmount && $excessAmount > 0) {
@@ -605,10 +648,10 @@ class RealizationController extends Controller
                 'pos_id' => $expenseRequest->pos_id,
                 'type' => 'EXPENSE',
                 'amount' => $excessAmount,
-                'description' => 'Pembelian tambahan dari: ' . $expenseRequest->description,
+                'description' => 'Pembelian tambahan dari: '.$expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
                 'receipt_file' => $filePaths['excess_receipt'],
-                'transaction_date' => now()->toDateString() // Tanggal realisasi
+                'transaction_date' => now()->toDateString(), // Tanggal realisasi
             ]);
         }
     }
@@ -642,7 +685,7 @@ class RealizationController extends Controller
                 'pos_id' => $pos->id ?? 'unknown',
                 'error' => $e->getMessage(),
             ]);
-            throw new \Exception('Gagal mengupdate saldo POS: ' . $e->getMessage());
+            throw new \Exception('Gagal mengupdate saldo POS: '.$e->getMessage());
         }
     }
 
@@ -661,9 +704,9 @@ class RealizationController extends Controller
             'difference' => $requestedAmount - $realAmount,
             'old_balance' => $oldBalance,
             'realized_at' => now(),
-            'realized_by' => $currentUser ? $currentUser->name : 'System'
+            'realized_by' => $currentUser ? $currentUser->name : 'System',
         ]);
-        
+
         Log::info('POS Balance Correction - DETAILED', [
             'pos_id' => $pos->id,
             'pos_name' => $pos->name,
@@ -675,7 +718,7 @@ class RealizationController extends Controller
             'real_amount_type' => gettype($realAmount),
             'difference' => $requestedAmount - $realAmount,
             'difference_type' => gettype($requestedAmount - $realAmount),
-            'difference_abs' => abs($requestedAmount - $realAmount)
+            'difference_abs' => abs($requestedAmount - $realAmount),
         ]);
     }
 
@@ -687,29 +730,29 @@ class RealizationController extends Controller
         Log::info('BEFORE DB UPDATE - Increment', [
             'pos_id' => $pos->id,
             'current_balance' => $oldBalance,
-            'increment_amount' => $difference
+            'increment_amount' => $difference,
         ]);
-        
+
         $affectedRows = DB::table('pos')
             ->where('id', $pos->id)
             ->increment('current_balance', $difference);
-        
+
         Log::info('AFTER DB UPDATE - Increment', [
             'pos_id' => $pos->id,
             'affected_rows' => $affectedRows,
-            'increment_amount' => $difference
+            'increment_amount' => $difference,
         ]);
-        
+
         $pos->refresh();
         $directBalance = DB::table('pos')->where('id', $pos->id)->value('current_balance');
-        
+
         Log::info('POS Balance Increased (Correction)', [
             'pos_id' => $pos->id,
             'old_balance' => $oldBalance,
             'correction_amount' => $difference,
             'model_balance' => $pos->current_balance,
             'direct_db_balance' => $directBalance,
-            'affected_rows' => $affectedRows
+            'affected_rows' => $affectedRows,
         ]);
     }
 
@@ -722,7 +765,7 @@ class RealizationController extends Controller
         $current = (float) $pos->current_balance;
         if ($current < $difference) {
             throw new \RuntimeException(
-                'Saldo POS tidak mencukupi untuk nominal pembelian tambahan pada realisasi. Diperlukan Rp ' . number_format($difference, 0, ',', '.') . ', saldo saat ini Rp ' . number_format($current, 0, ',', '.') . '.'
+                'Saldo POS tidak mencukupi untuk nominal pembelian tambahan pada realisasi. Diperlukan Rp '.number_format($difference, 0, ',', '.').', saldo saat ini Rp '.number_format($current, 0, ',', '.').'.'
             );
         }
 
@@ -742,23 +785,23 @@ class RealizationController extends Controller
                 'Saldo POS tidak mencukupi (konkuren/benahi saldo). Silakan coba lagi.'
             );
         }
-        
+
         Log::info('AFTER DB UPDATE - Decrement', [
             'pos_id' => $pos->id,
             'affected_rows' => $affectedRows,
-            'decrement_amount' => $difference
+            'decrement_amount' => $difference,
         ]);
-        
+
         $pos->refresh();
         $directBalance = DB::table('pos')->where('id', $pos->id)->value('current_balance');
-        
+
         Log::info('POS Balance Decreased (Additional)', [
             'pos_id' => $pos->id,
             'old_balance' => $oldBalance,
             'additional_deduction' => $difference,
             'model_balance' => $pos->current_balance,
             'direct_db_balance' => $directBalance,
-            'affected_rows' => $affectedRows
+            'affected_rows' => $affectedRows,
         ]);
     }
 
@@ -771,7 +814,7 @@ class RealizationController extends Controller
             'pos_id' => $pos->id,
             'requested_amount' => $requestedAmount,
             'real_amount' => $realAmount,
-            'difference' => $difference
+            'difference' => $difference,
         ]);
     }
 
@@ -786,19 +829,19 @@ class RealizationController extends Controller
                     'expense_request_id' => $expenseRequest->id,
                     'requested_amount' => $expenseRequest->amount,
                     'real_amount' => $realAmount,
-                    'excess_amount' => $realAmount - $expenseRequest->amount
+                    'excess_amount' => $realAmount - $expenseRequest->amount,
                 ]);
-                
+
                 $this->createReimbursement($expenseRequest, $realAmount);
-                
+
                 Log::info('Reimbursement auto-created successfully', [
-                    'expense_request_id' => $expenseRequest->id
+                    'expense_request_id' => $expenseRequest->id,
                 ]);
             } catch (\Exception $e) {
                 Log::error('Failed to auto-create reimbursement', [
                     'expense_request_id' => $expenseRequest->id,
                     'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString()
+                    'trace' => $e->getTraceAsString(),
                 ]);
             }
         }
@@ -809,7 +852,7 @@ class RealizationController extends Controller
      */
     private function clearCaches(Pos $pos): void
     {
-        Cache::forget('pos_balance_' . $pos->id);
+        Cache::forget('pos_balance_'.$pos->id);
         Cache::forget('total_pos_balance');
         Cache::forget('dashboard_stats');
         Cache::forget('active_pos_list');
@@ -823,18 +866,18 @@ class RealizationController extends Controller
     {
         $pos->refresh();
         $finalBalance = DB::table('pos')->where('id', $pos->id)->value('current_balance');
-        
+
         $rawBalance = DB::select('SELECT current_balance FROM pos WHERE id = ?', [$pos->id]);
         $rawBalanceValue = $rawBalance[0]->current_balance ?? 'NULL';
-        
+
         Log::info('Final POS Balance Check - COMPREHENSIVE', [
             'pos_id' => $pos->id,
             'model_balance' => $pos->current_balance,
             'direct_db_balance' => $finalBalance,
             'raw_query_balance' => $rawBalanceValue,
-            'all_balances_match' => ($pos->current_balance == $finalBalance && $finalBalance == $rawBalanceValue)
+            'all_balances_match' => ($pos->current_balance == $finalBalance && $finalBalance == $rawBalanceValue),
         ]);
-        
+
         return (float) $finalBalance;
     }
 
@@ -847,11 +890,11 @@ class RealizationController extends Controller
         $diff = $requested - $realAmount;
         $message = 'Pengeluaran berhasil direalisasi.';
         if ($diff > 0.01) {
-            $message .= ' Selisih plafon Rp ' . number_format($diff, 0, ',', '.')
-                . ' dikembalikan ke saldo POS ' . $pos->name . '.';
+            $message .= ' Selisih plafon Rp '.number_format($diff, 0, ',', '.')
+                .' dikembalikan ke saldo POS '.$pos->name.'.';
         } elseif ($diff < -0.01) {
-            $message .= ' Tambahan Rp ' . number_format(abs($diff), 0, ',', '.')
-                . ' telah diperhitungkan terhadap saldo POS ' . $pos->name . '.';
+            $message .= ' Tambahan Rp '.number_format(abs($diff), 0, ',', '.')
+                .' telah diperhitungkan terhadap saldo POS '.$pos->name.'.';
         }
 
         return response()->json([

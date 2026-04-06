@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\IncomeSource;
 use App\Models\Pos;
+use App\Services\SocialFundService;
+use App\Services\YouthFundService;
 use Illuminate\Database\Seeder;
 
 class IncomeSourceSeeder extends Seeder
@@ -15,6 +17,8 @@ class IncomeSourceSeeder extends Seeder
 
         $persembahanPos = Pos::where('name', 'Persembahan')->first();
         $perpuluhanPos = Pos::where('name', 'Perpuluhan')->first();
+        $youthPos = Pos::where('name', YouthFundService::POS_NAME)->first();
+        $socialPos = Pos::where('name', SocialFundService::POS_NAME)->first();
 
         $sources = [
             [
@@ -34,6 +38,18 @@ class IncomeSourceSeeder extends Seeder
                 'description' => 'Persembahan ke-2 dengan tujuan berubah tiap minggu (Pembangunan, Misi, Dana Sosial, dll.)',
                 'is_active' => true,
                 'default_pos_id' => null,
+            ],
+            [
+                'name' => 'Dana Youth',
+                'description' => 'Persembahan / kolekte khusus kegiatan pemuda & remaja (POS Youth)',
+                'is_active' => true,
+                'default_pos_id' => $youthPos?->id,
+            ],
+            [
+                'name' => SocialFundService::INCOME_SOURCE_NAME,
+                'description' => 'Kolekte / bantuan khusus departemen sosial (POS Dana Sosial)',
+                'is_active' => true,
+                'default_pos_id' => $socialPos?->id,
             ],
         ];
 

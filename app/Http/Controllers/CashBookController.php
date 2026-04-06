@@ -2,12 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Transaction;
 use App\Models\Pos;
+use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class CashBookController extends Controller
 {
@@ -41,26 +39,33 @@ class CashBookController extends Controller
         // Get transactions with pagination
         $transactions = $query->paginate($perPage);
 
-        // Calculate running balance
-        $transactions->getCollection()->transform(function ($transaction, $index) use ($transactions) {
-            // Get all transactions up to this point
-            $allTransactions = Transaction::with(['pos'])
-                ->where('pos_id', $transaction->pos_id)
-                ->where('created_at', '<=', $transaction->created_at)
-                ->orderBy('created_at', 'asc')
-                ->get();
-
-            // Calculate running balance
-            $runningBalance = 0;
-            foreach ($allTransactions as $t) {
-                if ($t->type === 'INCOME') {
-                    $runningBalance += $t->amount;
-                } else {
-                    $runningBalance -= $t->amount;
-                }
+        // Saldo berjalan per baris: satu muatan per POS (bukan satu query per baris halaman)
+        $pageItems = $transactions->getCollection();
+        $maxCreatedByPos = [];
+        foreach ($pageItems as $tx) {
+            $pid = $tx->pos_id;
+            if (! isset($maxCreatedByPos[$pid]) || $tx->created_at > $maxCreatedByPos[$pid]) {
+                $maxCreatedByPos[$pid] = $tx->created_at;
             }
-
+        }
+        $txListsByPos = [];
+        foreach ($maxCreatedByPos as $pid => $maxCreated) {
+            $txListsByPos[$pid] = Transaction::query()
+                ->where('pos_id', $pid)
+                ->where('created_at', '<=', $maxCreated)
+                ->orderBy('created_at')
+                ->get(['id', 'pos_id', 'type', 'amount', 'created_at']);
+        }
+        $pageItems->transform(function ($transaction) use ($txListsByPos) {
+            $runningBalance = 0;
+            foreach ($txListsByPos[$transaction->pos_id] as $t) {
+                if ($t->created_at->gt($transaction->created_at)) {
+                    break;
+                }
+                $runningBalance += $t->type === 'INCOME' ? $t->amount : -$t->amount;
+            }
             $transaction->running_balance = $runningBalance;
+
             return $transaction;
         });
 
@@ -77,7 +82,7 @@ class CashBookController extends Controller
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
             'type' => $type,
-            'per_page' => $perPage
+            'per_page' => $perPage,
         ];
 
         return view('cash-book.index', compact(
@@ -94,11 +99,14 @@ class CashBookController extends Controller
         $transaction = Transaction::with(['pos', 'expenseRequest.user', 'expenseRequest'])
             ->findOrFail($id);
 
-        // Get related transactions for context
+        // Get related transactions for context (tanpa mutasi tanggal pada model $transaction)
+        $createdAt = $transaction->created_at;
+        $from = $createdAt->copy()->subDays(7);
+        $to = $createdAt->copy()->addDays(7);
         $relatedTransactions = Transaction::with(['pos', 'expenseRequest.user'])
             ->where('pos_id', $transaction->pos_id)
-            ->where('created_at', '>=', $transaction->created_at->subDays(7))
-            ->where('created_at', '<=', $transaction->created_at->addDays(7))
+            ->where('created_at', '>=', $from)
+            ->where('created_at', '<=', $to)
             ->orderBy('created_at', 'desc')
             ->limit(10)
             ->get();
@@ -143,11 +151,20 @@ class CashBookController extends Controller
                 $runningBalance -= $transaction->amount;
             }
             $transaction->running_balance = $runningBalance;
+
             return $transaction;
         });
 
         // Get summary data
         $summary = $this->getSummaryData($request);
+
+        $filters = [
+            'pos_id' => $posId,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'type' => $type,
+            'per_page' => null,
+        ];
 
         return view('cash-book.export', compact('transactions', 'summary', 'filters'));
     }
@@ -182,7 +199,7 @@ class CashBookController extends Controller
             'total_income' => $totalIncome,
             'total_expense' => $totalExpense,
             'net_balance' => $netBalance,
-            'transaction_count' => $query->count()
+            'transaction_count' => $query->count(),
         ];
     }
 }

@@ -11,6 +11,8 @@ class RbacController extends Controller
 {
     public function index(Request $request)
     {
+        $this->ensurePinnedPermissionsExist();
+
         $roles = Role::query()
             ->withCount('users')
             ->with('permissions')
@@ -119,5 +121,42 @@ class RbacController extends Controller
             ->route('admin.rbac.index')
             ->with('success', 'Hak akses berhasil diperbarui.');
     }
-}
 
+    /**
+     * Izin yang punya blok khusus di UI RBAC harus ada di basis data (meski migrasi/seeder belum dijalankan).
+     */
+    private function ensurePinnedPermissionsExist(): void
+    {
+        $names = [
+            'access-kas-kecil',
+            'manage-users',
+            'manage-pos',
+            'manage-income-sources',
+            'view-all-transactions',
+            'create-transactions',
+            'view-youth-fund',
+            'manage-youth-fund-transactions',
+            'view-social-fund',
+            'manage-social-fund-transactions',
+            'approve-expenses',
+            'approve-expense-request',
+            'realize-expenses',
+            'manage-reimbursements',
+            'view-reports',
+            'export-reports',
+            'manage-kas-kecil',
+            'manage-kas-kecil-categories',
+            'transfer-kas-kecil-from-offering',
+            'manage-book-periods',
+            'manage-setup',
+            'view-setup',
+            'setup-initial-balance',
+        ];
+
+        foreach ($names as $name) {
+            Permission::firstOrCreate(
+                ['name' => $name, 'guard_name' => 'web']
+            );
+        }
+    }
+}

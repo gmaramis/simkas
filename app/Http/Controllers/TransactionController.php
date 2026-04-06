@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Transaction;
-use App\Models\Pos;
-use App\Models\IncomeSource;
+use App\Http\Controllers\Concerns\FilterTransactions;
 use App\Models\ExpenseRequest;
-use App\Models\Ibadah;
-use App\Models\KasKecilCategory;
+use App\Models\IncomeSource;
+use App\Models\Pos;
+use App\Models\Transaction;
+use App\Services\BookPeriodService;
+use App\Support\ReferenceDataCache;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use App\Http\Controllers\Concerns\FilterTransactions;
-use App\Services\BookPeriodService;
 
 class TransactionController extends Controller
 {
@@ -26,22 +25,22 @@ class TransactionController extends Controller
         $pos = Cache::remember('active_pos_list', 3600, function () {
             return Pos::active()->get();
         });
-        
+
         $incomeSources = Cache::remember('active_income_sources', 3600, function () {
             return IncomeSource::where('is_active', true)->orderBy('name')->get();
         });
 
-        $ibadah = Ibadah::where('is_active', true)->orderBy('sort_order')->get();
-        $kasKecilCategories = KasKecilCategory::active()->ordered()->get();
+        $ibadah = ReferenceDataCache::activeIbadah();
+        $kasKecilCategories = ReferenceDataCache::activeKasKecilCategories();
 
         // Optimasi: Gunakan scopes dan trait untuk filter
         $query = Transaction::withRelations()
             ->orderBy('transaction_date', 'desc')
             ->orderBy('created_at', 'desc');
-        
+
         // Apply filters menggunakan trait
         $this->applyTransactionFilters($query, $request);
-        
+
         $perPage = $this->getValidatedPerPage($request, 15);
         $transactions = $query->paginate($perPage)->withQueryString();
 
@@ -94,7 +93,7 @@ class TransactionController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Pemasukan berhasil ditambahkan!',
-                'transaction' => $transaction
+                'transaction' => $transaction,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
@@ -106,9 +105,10 @@ class TransactionController extends Controller
             ], 422);
         } catch (\Exception $e) {
             DB::rollback();
+
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kesalahan: ' . $e->getMessage()
+                'message' => 'Terjadi kesalahan: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -131,8 +131,8 @@ class TransactionController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Pengajuan ini termasuk kategori Kas Kecil. '
-                    . 'Pengeluaran semacam ini tidak diproses dari halaman Transaksi. '
-                    . 'Silakan buka menu Kas Kecil, lalu tambah transaksi pengeluaran dengan kategori yang sesuai (beserta lampiran jika perlu).',
+                    .'Pengeluaran semacam ini tidak diproses dari halaman Transaksi. '
+                    .'Silakan buka menu Kas Kecil, lalu tambah transaksi pengeluaran dengan kategori yang sesuai (beserta lampiran jika perlu).',
                 'kas_kecil_url' => url(route('kas-kecil.index')),
             ], 422);
         }
@@ -150,9 +150,9 @@ class TransactionController extends Controller
         if ($availableBalance < $requestAmount) {
             return response()->json([
                 'success' => false,
-                'message' => 'Saldo tidak mencukupi. Saldo tersedia: Rp ' . number_format($availableBalance, 0, ',', '.')
-                    . ' (Saldo: Rp ' . number_format($balance, 0, ',', '.')
-                    . ' - Pending: Rp ' . number_format($pendingExpenses, 0, ',', '.') . ')',
+                'message' => 'Saldo tidak mencukupi. Saldo tersedia: Rp '.number_format($availableBalance, 0, ',', '.')
+                    .' (Saldo: Rp '.number_format($balance, 0, ',', '.')
+                    .' - Pending: Rp '.number_format($pendingExpenses, 0, ',', '.').')',
             ], 422);
         }
 

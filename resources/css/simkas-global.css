@@ -97,6 +97,33 @@ html {
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+#sidebar .app-sidebar-nav::-webkit-scrollbar {
+    width: 6px;
+}
+
+#sidebar .app-sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.35);
+    border-radius: 9999px;
+}
+
+#sidebar .sidebar-nav-group .sidebar-group-chevron {
+    transition: transform 0.2s ease;
+}
+
+#sidebar .sidebar-nav-group[open] .sidebar-group-chevron {
+    transform: rotate(90deg);
+}
+
+#sidebar .sidebar-nav-group > summary {
+    list-style: none;
+}
+
+#sidebar .sidebar-nav-group > summary::-webkit-details-marker {
+    display: none;
 }
 
 #sidebar .app-sidebar-footer {

@@ -1,25 +1,29 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SsoLoginController;
-use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\TransactionController;
-use App\Http\Controllers\ApprovalController;
-use App\Http\Controllers\RealizationController;
-use App\Http\Controllers\ReportController;
-use App\Http\Controllers\ReimbursementController;
-use App\Http\Controllers\CashBookController;
-use App\Http\Controllers\SetupController;
-use App\Http\Controllers\IncomeSourceController;
-use App\Http\Controllers\IbadahController;
-use App\Http\Controllers\KasKecilController;
-use App\Http\Controllers\KasKecilCategoryController;
-use App\Http\Controllers\KasKecilSubcategoryController;
-use App\Http\Controllers\UserManagementController;
-use App\Http\Controllers\RbacController;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\BookPeriodController;
+use App\Http\Controllers\CashBookController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\IbadahController;
+use App\Http\Controllers\IncomeSourceController;
+use App\Http\Controllers\KasKecilCategoryController;
+use App\Http\Controllers\KasKecilController;
+use App\Http\Controllers\KasKecilSubcategoryController;
+use App\Http\Controllers\PosController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RbacController;
+use App\Http\Controllers\RealizationController;
+use App\Http\Controllers\ReimbursementController;
+use App\Http\Controllers\ReleaseNotesController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SetupController;
+use App\Http\Controllers\SocialFundController;
+use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\YouthFundController;
+use Illuminate\Support\Facades\Route;
 
 // Public routes — akar aplikasi mengarah ke form login (halaman beranda publik dihapus)
 Route::redirect('/', '/login');
@@ -38,23 +42,46 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/profile/photo', [ProfileController::class, 'updatePhoto'])->name('profile.update-photo');
     Route::delete('/profile/photo', [ProfileController::class, 'removePhoto'])->name('profile.remove-photo');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.update-password');
-    
-    // Transaction routes
-    Route::prefix('transactions')->name('transactions.')->group(function () {
-        Route::get('/', [TransactionController::class, 'index'])->name('index');
-        Route::post('/income', [TransactionController::class, 'addIncome'])->name('income');
-        Route::post('/expense', [TransactionController::class, 'addExpense'])->name('expense');
+
+    Route::get('/versi', [ReleaseNotesController::class, 'index'])->name('release-notes.index');
+
+    // Transaction routes (bukan gembala pemuda — mereka memakai /dana-youth)
+    Route::middleware('permission:create-transactions|view-all-transactions')->group(function () {
+        Route::prefix('transactions')->name('transactions.')->group(function () {
+            Route::get('/', [TransactionController::class, 'index'])->name('index');
+            Route::post('/income', [TransactionController::class, 'addIncome'])->name('income');
+            Route::post('/expense', [TransactionController::class, 'addExpense'])->name('expense');
+        });
     });
-    
-    // Approval routes
-    Route::prefix('approval')->name('approval.')->group(function () {
+
+    Route::middleware('permission:view-youth-fund|create-transactions|view-all-transactions')->group(function () {
+        Route::get('/dana-youth', [YouthFundController::class, 'index'])->name('youth-fund.index');
+    });
+
+    Route::middleware('permission:manage-youth-fund-transactions|create-transactions')->group(function () {
+        Route::post('/dana-youth/income', [YouthFundController::class, 'storeIncome'])->name('youth-fund.income');
+        Route::post('/dana-youth/expense', [YouthFundController::class, 'storeExpense'])->name('youth-fund.expense');
+    });
+
+    Route::middleware('permission:view-social-fund|create-transactions|view-all-transactions')->group(function () {
+        Route::get('/dana-sosial', [SocialFundController::class, 'index'])->name('social-fund.index');
+    });
+
+    Route::middleware('permission:manage-social-fund-transactions|create-transactions')->group(function () {
+        Route::post('/dana-sosial/income', [SocialFundController::class, 'storeIncome'])->name('social-fund.income');
+        Route::post('/dana-sosial/expense', [SocialFundController::class, 'storeExpense'])->name('social-fund.expense');
+    });
+
+    // Approval routes (gembala pemuda tidak dapat mengakses langsung)
+    Route::middleware(['finance_except_youth', 'finance_except_kas_office'])->prefix('approval')->name('approval.')->group(function () {
         Route::get('/', [ApprovalController::class, 'index'])->name('index');
         Route::post('/approve/{id}', [ApprovalController::class, 'approve'])->name('approve');
         Route::post('/reject/{id}', [ApprovalController::class, 'reject'])->name('reject');
     });
-    
-    // Realization routes
-    Route::prefix('realization')->name('realization.')->group(function () {
+
+    // Realisation: gembala pemuda hanya melihat pengajuan Youth miliknya (filter di controller)
+    // Realisasi: gembala youth tetap perlu akses; staf kas saja yang diblok di sini
+    Route::middleware(['finance_except_kas_office'])->prefix('realization')->name('realization.')->group(function () {
         Route::get('/', [RealizationController::class, 'index'])->name('index');
         Route::get('/{id}', [RealizationController::class, 'show'])->name('show');
         Route::get('/{id}/detail', [RealizationController::class, 'detail'])->name('detail');
@@ -62,18 +89,27 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{id}/download/{type?}', [RealizationController::class, 'downloadReceipt'])->name('download');
         Route::get('/{id}/preview/{type?}', [RealizationController::class, 'previewReceipt'])->name('preview');
     });
-    
+
     // Reports routes
-    Route::prefix('reports')->name('reports.')->group(function () {
+    Route::middleware(['finance_except_youth', 'finance_except_kas_office'])->prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('index');
         Route::post('/export', [ReportController::class, 'export'])->name('export');
     });
-    
+
     // POS Management routes
-    Route::get('/pos', function() { return view('pos.index'); })->name('pos.index');
-    
+    Route::middleware(['role_or_permission:admin|manage-pos', 'finance_except_youth', 'finance_except_kas_office'])
+        ->prefix('pos')
+        ->name('pos.')
+        ->group(function () {
+            Route::get('/', [PosController::class, 'index'])->name('index');
+            Route::post('/', [PosController::class, 'store'])->name('store');
+            Route::get('/{pos}', [PosController::class, 'show'])->name('show');
+            Route::put('/{pos}', [PosController::class, 'update'])->name('update');
+            Route::post('/{pos}/toggle-active', [PosController::class, 'toggleActive'])->name('toggle-active');
+        });
+
     // User Management routes (multi-role)
-    Route::middleware('permission:manage-users')->group(function () {
+    Route::middleware(['permission:manage-users', 'finance_except_youth', 'finance_except_kas_office'])->group(function () {
         Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
         Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
@@ -90,9 +126,9 @@ Route::middleware(['auth'])->group(function () {
             Route::put('/permissions/{permission}', [RbacController::class, 'updatePermission'])->name('permissions.update');
         });
     });
-    
+
     // Reimbursement routes
-    Route::prefix('reimbursement')->name('reimbursement.')->group(function () {
+    Route::middleware(['finance_except_youth', 'finance_except_kas_office'])->prefix('reimbursement')->name('reimbursement.')->group(function () {
         Route::get('/', [ReimbursementController::class, 'index'])->name('index');
         Route::get('/{id}', [ReimbursementController::class, 'show'])->name('show');
         Route::post('/{id}/approve', [ReimbursementController::class, 'approve'])->name('approve');
@@ -101,16 +137,17 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{id}/download-transfer-proof', [ReimbursementController::class, 'downloadTransferProof'])->name('download-transfer-proof');
         Route::get('/{id}/preview-transfer-proof', [ReimbursementController::class, 'previewTransferProof'])->name('preview-transfer-proof');
     });
-    
+
     // Cash Book routes
-    Route::prefix('cash-book')->name('cash-book.')->group(function () {
+    Route::middleware(['finance_except_youth', 'finance_except_kas_office'])->prefix('cash-book')->name('cash-book.')->group(function () {
         Route::get('/', [CashBookController::class, 'index'])->name('index');
-        Route::get('/{id}', [CashBookController::class, 'show'])->name('show');
+        // Harus sebelum /{id} agar "export" tidak dianggap id transaksi
         Route::get('/export', [CashBookController::class, 'export'])->name('export');
+        Route::get('/{id}', [CashBookController::class, 'show'])->name('show');
     });
-    
+
     // Tutup buku periode (transaksi umum & kas kecil)
-    Route::middleware('permission:manage-book-periods')
+    Route::middleware(['permission:manage-book-periods', 'finance_except_youth', 'finance_except_kas_office'])
         ->prefix('book-periods')
         ->name('book-periods.')
         ->group(function () {
@@ -120,14 +157,14 @@ Route::middleware(['auth'])->group(function () {
         });
 
     // Setup routes
-    Route::prefix('setup')->name('setup.')->group(function () {
+    Route::middleware(['finance_except_youth', 'finance_except_kas_office'])->prefix('setup')->name('setup.')->group(function () {
         Route::get('/initial-balance', [SetupController::class, 'initialBalance'])->name('initial-balance');
         Route::post('/initial-balance', [SetupController::class, 'storeInitialBalance'])->name('store-initial-balance');
         Route::get('/summary', [SetupController::class, 'summary'])->name('summary');
     });
-    
+
     // Income Sources routes (Admin only)
-    Route::middleware('permission:manage-income-sources')
+    Route::middleware(['permission:manage-income-sources', 'finance_except_youth', 'finance_except_kas_office'])
         ->prefix('income-sources')
         ->name('income-sources.')
         ->group(function () {
@@ -142,7 +179,7 @@ Route::middleware(['auth'])->group(function () {
         });
 
     // Ibadah (Jenis Ibadah) routes
-    Route::middleware('permission:manage-income-sources')
+    Route::middleware(['permission:manage-income-sources', 'finance_except_youth', 'finance_except_kas_office'])
         ->prefix('ibadah')
         ->name('ibadah.')
         ->group(function () {
@@ -156,7 +193,7 @@ Route::middleware(['auth'])->group(function () {
         });
 
     // Kas Kecil routes
-    Route::prefix('kas-kecil')->name('kas-kecil.')->group(function () {
+    Route::middleware(['finance_except_youth', 'permission:access-kas-kecil|manage-kas-kecil|manage-kas-kecil-categories|view-all-transactions|create-transactions'])->prefix('kas-kecil')->name('kas-kecil.')->group(function () {
         Route::get('/', [KasKecilController::class, 'index'])->name('index');
         Route::get('/create', [KasKecilController::class, 'create'])->name('create');
         Route::post('/', [KasKecilController::class, 'store'])->name('store');
@@ -178,8 +215,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/report', [KasKecilController::class, 'report'])->name('report');
         Route::get('/export-pdf', [KasKecilController::class, 'exportPdf'])->name('export-pdf');
 
-        // Kategori & Sub-kategori Kas Kecil (khusus pengeluaran)
-        Route::middleware('permission:manage-kas-kecil')->group(function () {
+        // Kategori & Sub-kategori Kas Kecil (khusus pengeluaran); staf kantor: izin kategori saja
+        Route::middleware('permission:manage-kas-kecil|manage-kas-kecil-categories')->group(function () {
             Route::get('/categories', [KasKecilCategoryController::class, 'index'])->name('categories.index');
             Route::get('/categories/create', [KasKecilCategoryController::class, 'create'])->name('categories.create');
             Route::post('/categories', [KasKecilCategoryController::class, 'store'])->name('categories.store');

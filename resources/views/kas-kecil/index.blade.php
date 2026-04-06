@@ -174,6 +174,11 @@
                         <p class="mb-0 opacity-75">Pengelolaan kas kecil untuk biaya operasional gereja</p>
                     </div>
                     <div class="d-flex align-items-center gap-2 ms-auto">
+                        @if(auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->hasAnyPermission(['manage-kas-kecil', 'manage-kas-kecil-categories'])))
+                            <a href="{{ route('kas-kecil.categories.index') }}" class="btn-action text-decoration-none" style="margin:0;">
+                                <i class="fas fa-tags me-1"></i>Kategori
+                            </a>
+                        @endif
                         @if(auth()->user() && (auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-kas-kecil')))
                             <a href="{{ route('kas-kecil.settings') }}" class="btn-action text-decoration-none" style="margin:0;">
                                 <i class="fas fa-cog me-1"></i>Pengaturan

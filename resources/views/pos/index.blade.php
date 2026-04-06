@@ -4,6 +4,9 @@
 @section('page-title', 'Kelola POS')
 
 @section('content')
+@if(session('success'))
+    <div class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-green-800">{{ session('success') }}</div>
+@endif
 <div class="space-y-6">
     <!-- Header -->
     <div class="bg-gradient-to-r from-yellow-600 via-orange-600 to-red-600 rounded-xl p-6 text-white">
@@ -29,7 +32,7 @@
         </div>
         <div class="p-6">
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                @foreach(\App\Models\Pos::all() as $pos)
+                @forelse($positions as $pos)
                 <div class="bg-gradient-to-br from-white to-gray-50 p-6 rounded-2xl shadow-lg border border-gray-200 hover:shadow-xl transition duration-300">
                     <div class="flex items-center justify-between mb-4">
                         <div class="flex items-center space-x-3">
@@ -67,7 +70,9 @@
                         </button>
                     </div>
                 </div>
-                @endforeach
+                @empty
+                <p class="col-span-full text-center text-gray-500 py-8">Belum ada POS. Klik <strong>Tambah POS</strong> untuk menambahkan.</p>
+                @endforelse
             </div>
         </div>
     </div>
@@ -112,28 +117,83 @@
 
 @section('scripts')
 <script>
+const posUrls = {
+    store: @json(route('pos.store')),
+    show: (id) => @json(url('/pos')).replace(/\/$/, '') + '/' + id,
+    update: (id) => @json(url('/pos')).replace(/\/$/, '') + '/' + id,
+    toggle: (id) => @json(url('/pos')).replace(/\/$/, '') + '/' + id + '/toggle-active',
+};
+
+function jsonHeaders() {
+    const t = document.querySelector('meta[name="csrf-token"]');
+    return {
+        'X-CSRF-TOKEN': t ? t.content : '',
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+}
+
+function showValidationError(data) {
+    if (data.errors) {
+        const lines = Object.values(data.errors).flat();
+        alert(lines.join('\n'));
+        return;
+    }
+    alert(data.message || 'Terjadi kesalahan.');
+}
+
 function addPos() {
     document.getElementById('modalTitle').textContent = 'Tambah POS';
     document.getElementById('posForm').reset();
     document.getElementById('posId').value = '';
+    document.getElementById('is_active').checked = true;
     document.getElementById('posModal').classList.remove('hidden');
     document.getElementById('posModal').classList.add('flex');
 }
 
-function editPos(id) {
-    // This would normally fetch POS data via AJAX
+async function editPos(id) {
     document.getElementById('modalTitle').textContent = 'Edit POS';
     document.getElementById('posId').value = id;
-    document.getElementById('posModal').classList.remove('hidden');
-    document.getElementById('posModal').classList.add('flex');
+    const form = document.getElementById('posForm');
+    try {
+        const res = await fetch(posUrls.show(id), { headers: jsonHeaders() });
+        const data = await res.json();
+        if (!res.ok) {
+            showValidationError(data);
+            return;
+        }
+        form.querySelector('[name="name"]').value = data.name || '';
+        form.querySelector('[name="description"]').value = data.description || '';
+        form.querySelector('[name="current_balance"]').value = data.current_balance ?? '';
+        document.getElementById('is_active').checked = !!data.is_active;
+        document.getElementById('posModal').classList.remove('hidden');
+        document.getElementById('posModal').classList.add('flex');
+    } catch (e) {
+        alert('Gagal memuat data POS.');
+    }
 }
 
-function togglePos(id, status) {
+async function togglePos(id, status) {
     const action = status ? 'mengaktifkan' : 'menonaktifkan';
-    if (confirm(`Apakah Anda yakin ingin ${action} POS ini?`)) {
-        // This would normally send AJAX request
-        alert(`POS berhasil ${status ? 'diaktifkan' : 'dinonaktifkan'}!`);
+    if (!confirm(`Apakah Anda yakin ingin ${action} POS ini?`)) return;
+    try {
+        const res = await fetch(posUrls.toggle(id), {
+            method: 'POST',
+            headers: {
+                ...jsonHeaders(),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ is_active: status }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showValidationError(data);
+            return;
+        }
+        alert(data.message || 'Status POS diperbarui.');
         window.location.reload();
+    } catch (e) {
+        alert('Gagal memperbarui status POS.');
     }
 }
 
@@ -142,24 +202,48 @@ function closeModal(modalId) {
     document.getElementById(modalId).classList.remove('flex');
 }
 
-// Form submission
-document.getElementById('posForm').addEventListener('submit', function(e) {
+document.getElementById('posForm').addEventListener('submit', async function(e) {
     e.preventDefault();
-    
+
     const formData = new FormData(this);
+    const id = document.getElementById('posId').value.trim();
     const submitBtn = this.querySelector('button[type="submit"]');
     const originalText = submitBtn.textContent;
-    
+
     submitBtn.textContent = 'Menyimpan...';
     submitBtn.disabled = true;
-    
-    // This would normally send AJAX request to save POS
-    setTimeout(() => {
-        alert('POS berhasil disimpan!');
+
+    try {
+        let res;
+        if (id) {
+            formData.append('_method', 'PUT');
+            res = await fetch(posUrls.update(id), {
+                method: 'POST',
+                body: formData,
+                headers: jsonHeaders(),
+            });
+        } else {
+            res = await fetch(posUrls.store, {
+                method: 'POST',
+                body: formData,
+                headers: jsonHeaders(),
+            });
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showValidationError(data);
+            return;
+        }
+        alert(data.message || 'POS berhasil disimpan.');
         closeModal('posModal');
         this.reset();
         window.location.reload();
-    }, 1000);
+    } catch (err) {
+        alert('Gagal menyimpan POS.');
+    } finally {
+        submitBtn.textContent = originalText;
+        submitBtn.disabled = false;
+    }
 });
 
 // Close modal when clicking outside

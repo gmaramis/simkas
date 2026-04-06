@@ -5,21 +5,35 @@
 
 @section('content')
 <div class="max-w-5xl mx-auto space-y-8">
-    <div class="rounded-xl border border-indigo-100 bg-indigo-50/80 p-5 text-sm text-indigo-950">
-        <h2 class="mb-2 flex items-center gap-2 font-semibold text-indigo-900">
-            <i class="fas fa-lock"></i> Cara kerja
-        </h2>
-        <p class="leading-relaxed opacity-90">
-            Setelah periode <strong>(bulan/tahun)</strong> ditutup untuk <strong>transaksi umum</strong> atau <strong>kas kecil</strong>,
-            tidak ada penambahan, perubahan, atau penghapusan data yang mempengaruhi bulan tersebut pada lingkup terkait.
-            Bulan berjalan tetap terbuka sampai Anda tutup buku. Buka kembali hanya jika perlu koreksi administratif.
-        </p>
-        <p class="mt-3 leading-relaxed opacity-90">
-            <strong>Kas kecil:</strong> menutup buku kas kecil akan mencatat pengembalian <strong>sisa saldo akhir bulan</strong> ke POS Persembahan (tanggal transaksi = akhir bulan yang ditutup).
-            Untuk itu, tutup <strong>transaksi umum + kas kecil sekaligus</strong> jika memungkinkan, atau pastikan buku umum periode tersebut belum ditutup lebih dulu.
-            Pada <strong>bulan berjalan</strong>, kunjungan pertama ke halaman Kas Kecil (setelah tutup buku bulan lalu) dapat memicu <strong>transfer otomatis</strong> dari Persembahan sebesar <strong>plafon bulanan</strong>, dicatat tanggal <strong>1</strong> bulan itu, bila belum ada transfer dari persembahan di bulan tersebut.
-        </p>
-    </div>
+    <details class="group rounded-xl border border-indigo-100 bg-indigo-50/80 text-sm text-indigo-950">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-semibold text-indigo-900 hover:bg-indigo-100/40 rounded-xl [&::-webkit-details-marker]:hidden">
+            <span class="flex min-w-0 items-center gap-2">
+                <i class="fas fa-book shrink-0" aria-hidden="true"></i>
+                <span class="min-w-0">Petunjuk penggunaan <span class="font-normal text-indigo-800/90">(klik untuk buka atau tutup)</span></span>
+            </span>
+            <i class="fas fa-chevron-down shrink-0 text-xs text-indigo-700 transition-transform duration-200 group-open:rotate-180" aria-hidden="true"></i>
+        </summary>
+        <div class="space-y-4 border-t border-indigo-200/50 px-5 pb-4 pt-3">
+            <div>
+                <p class="font-medium text-indigo-900">1. Tutup buku transaksi umum atau kas kecil</p>
+                <ul class="mt-1.5 list-inside list-disc space-y-1 text-indigo-950/90">
+                    <li>Pilih bulan/tahun, lalu centang jenis yang akan ditutup.</li>
+                    <li>Bulan yang sudah ditutup tidak bisa ditambah/diubah/dihapus transaksinya untuk jenis itu.</li>
+                    <li>Bulan berjalan tidak tertutup sendiri; baru terkunci setelah Anda klik tutup buku di sini.</li>
+                    <li>Buka kembali periode hanya bila ada koreksi administrasi; jangan rutin dibuka-tutup.</li>
+                </ul>
+            </div>
+            <div>
+                <p class="font-medium text-indigo-900">2. Kas kecil dan Persembahan</p>
+                <ul class="mt-1.5 list-inside list-disc space-y-1 text-indigo-950/90">
+                    <li><strong>Tutup buku kas kecil:</strong> sistem mencatat pengembalian sisa saldo akhir bulan ke POS Persembahan. Tanggal jurnal = tanggal terakhir bulan yang Anda tutup.</li>
+                    <li><strong>Urutan kerja:</strong> lebih rapi jika transaksi umum dan kas kecil untuk bulan yang sama ditutup bersamaan. Kalau harus bertahap, selesaikan yang kas kecil sebelum tutup buku umum untuk bulan itu (agar jurnal pengembalian masih bisa diproses).</li>
+                    <li><strong>Isi kas dari persembahan:</strong> dilakukan bendahara lewat menu <em>Kas Kecil</em> → transfer dari persembahan. Sistem tidak memindahkan uang sendiri.</li>
+                    <li><strong>Plafon bulanan</strong> di pengaturan kas kecil: untuk acuan/sisa anggaran di laporan, bukan perintah transfer otomatis.</li>
+                </ul>
+            </div>
+        </div>
+    </details>
 
     @if($errors->any())
         <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">

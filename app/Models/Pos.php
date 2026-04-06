@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Support\ReferenceDataCache;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
 class Pos extends Model
@@ -12,12 +13,12 @@ class Pos extends Model
         'name',
         'description',
         'current_balance',
-        'is_active'
+        'is_active',
     ];
 
     protected $casts = [
         'current_balance' => 'decimal:2',
-        'is_active' => 'boolean'
+        'is_active' => 'boolean',
     ];
 
     /**
@@ -56,9 +57,14 @@ class Pos extends Model
      */
     protected static function booted()
     {
-        static::saved(function ($pos) {
+        static::saved(function (Pos $pos) {
             Cache::forget('total_pos_balance');
-            Cache::forget('pos_balance_' . $pos->id);
+            Cache::forget('pos_balance_'.$pos->id);
+
+            if ($pos->wasRecentlyCreated || $pos->wasChanged(['name', 'is_active', 'description'])) {
+                Cache::forget('active_pos_list');
+                ReferenceDataCache::forgetActivePosOrdered();
+            }
         });
     }
 }

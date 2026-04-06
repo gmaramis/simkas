@@ -1,12 +1,12 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use App\Models\User;
 use Spatie\Permission\Models\Role;
 
 Artisan::command('inspire', function () {
@@ -16,13 +16,14 @@ Artisan::command('inspire', function () {
 Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--files : Hapus file upload dummy (receipts, transfer proofs)}', function () {
     $shouldProceed = (bool) $this->option('yes');
 
-    if (!$shouldProceed) {
+    if (! $shouldProceed) {
         $this->warn('PERINGATAN: Perintah ini akan menghapus data transaksi/dummy, tapi TIDAK menghapus tabel users.');
         $shouldProceed = $this->confirm('Lanjutkan hapus data dummy?', false);
     }
 
-    if (!$shouldProceed) {
+    if (! $shouldProceed) {
         $this->info('Dibatalkan.');
+
         return self::SUCCESS;
     }
 
@@ -49,7 +50,7 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
         Schema::disableForeignKeyConstraints();
 
         foreach ($tablesToClear as $table) {
-            if (!Schema::hasTable($table)) {
+            if (! Schema::hasTable($table)) {
                 continue;
             }
 
@@ -86,7 +87,10 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
 
         // Clear cache key yang sering bikin tampilan "tertinggal"
         Cache::forget('active_pos_list');
+        Cache::forget('active_pos_list_ordered_by_name');
         Cache::forget('active_income_sources');
+        Cache::forget('active_ibadah_list');
+        Cache::forget('active_kas_kecil_categories_list');
         Cache::forget('pending_requests_count');
         Cache::forget('pending_realization_count');
         Cache::forget('total_pos_balance');
@@ -104,7 +108,7 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
                 Storage::disk('public')->deleteDirectory('kas-kecil/receipts');
             } catch (\Throwable $e) {
                 // Jangan gagalkan DB wipe hanya karena file deletion
-                $this->warn('Gagal menghapus sebagian file upload: ' . $e->getMessage());
+                $this->warn('Gagal menghapus sebagian file upload: '.$e->getMessage());
             }
         }
 
@@ -113,7 +117,8 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
     } catch (\Throwable $e) {
         Schema::enableForeignKeyConstraints();
         DB::rollBack();
-        $this->error('Gagal wipe data dummy: ' . $e->getMessage());
+        $this->error('Gagal wipe data dummy: '.$e->getMessage());
+
         return self::FAILURE;
     }
 
@@ -130,8 +135,9 @@ Artisan::command('app:grant-admin {email : Email user yang akan dijadikan admin}
     $email = (string) $this->argument('email');
 
     $user = User::where('email', $email)->first();
-    if (!$user) {
+    if (! $user) {
         $this->error("User dengan email {$email} tidak ditemukan.");
+
         return self::FAILURE;
     }
 
@@ -139,5 +145,6 @@ Artisan::command('app:grant-admin {email : Email user yang akan dijadikan admin}
     $user->assignRole('admin');
 
     $this->info("OK: {$email} sekarang punya role admin (superuser).");
+
     return self::SUCCESS;
 })->purpose('Jadikan user tertentu sebagai admin (superuser)');

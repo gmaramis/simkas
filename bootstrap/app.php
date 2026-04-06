@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            'finance_except_youth' => \App\Http\Middleware\DenyYouthFundOnlyUsers::class,
+            'finance_except_kas_office' => \App\Http\Middleware\DenyKasKecilOfficeOnlyUsers::class,
         ]);
 
         $middleware->appendToGroup('web', SecurityHeaders::class);

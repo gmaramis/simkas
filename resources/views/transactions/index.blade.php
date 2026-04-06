@@ -359,7 +359,7 @@
                     <select name="pos_id" id="posIdForIncome" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                         <option value="">Pilih POS</option>
                         @foreach($pos as $posItem)
-                            <option value="{{ $posItem->id }}">{{ $posItem->name }}</option>
+                            <option value="{{ $posItem->id }}" @selected((string) request('pos_id') === (string) $posItem->id)>{{ $posItem->name }}</option>
                         @endforeach
                     </select>
                     <p class="text-xs text-gray-500 mt-1">Otomatis terisi sesuai POS default jenis kolekte (boleh diubah).</p>
@@ -405,10 +405,10 @@
             <div class="space-y-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">POS Keuangan</label>
-                    <select name="pos_id" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <select name="pos_id" id="posIdForExpense" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                         <option value="">Pilih POS</option>
                         @foreach($pos as $posItem)
-                            <option value="{{ $posItem->id }}">{{ $posItem->name }}</option>
+                            <option value="{{ $posItem->id }}" @selected((string) request('pos_id') === (string) $posItem->id)>{{ $posItem->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -449,6 +449,11 @@
 
 @section('scripts')
 <script>
+window.__transactionPrefill = @json([
+    'posId' => request('pos_id'),
+    'open' => request('open'),
+]);
+
 // Format number with comma delimiter
 function formatNumberWithCommas(value) {
     // Remove all non-digit characters
@@ -567,7 +572,25 @@ function showTransactionErrorFromPayload(data, fallback) {
 }
 
 // Handle amount input formatting
+function applyTransactionPrefillPos() {
+    const raw = window.__transactionPrefill && window.__transactionPrefill.posId;
+    if (raw === null || raw === undefined || raw === '') return;
+    const pid = String(raw);
+    const inc = document.getElementById('posIdForIncome');
+    const exp = document.getElementById('posIdForExpense');
+    if (inc) inc.value = pid;
+    if (exp) exp.value = pid;
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+    applyTransactionPrefillPos();
+    const open = window.__transactionPrefill && window.__transactionPrefill.open;
+    if (open === 'income') {
+        addIncome();
+    } else if (open === 'expense') {
+        addExpense();
+    }
+
     const amountInputs = document.querySelectorAll('input[name="amount"]');
     amountInputs.forEach(input => {
         input.addEventListener('input', function() {
@@ -598,6 +621,7 @@ function addIncome() {
     document.getElementById('incomeModal').classList.remove('hidden');
     document.getElementById('incomeModal').classList.add('flex');
     applyDefaultPosFromIncomeSource();
+    applyTransactionPrefillPos();
 }
 
 function applyDefaultPosFromIncomeSource() {
@@ -618,6 +642,7 @@ document.getElementById('incomeSourceSelect')?.addEventListener('change', applyD
 function addExpense() {
     document.getElementById('expenseModal').classList.remove('hidden');
     document.getElementById('expenseModal').classList.add('flex');
+    applyTransactionPrefillPos();
 }
 
 function closeModal(modalId) {

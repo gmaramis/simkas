@@ -2,18 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Reimbursement;
-use App\Models\ExpenseRequest;
-use App\Models\ReimbursementItem;
-use App\Models\Transaction;
 use App\Models\Pos;
-use App\Services\FonnteService;
+use App\Models\Reimbursement;
+use App\Models\Transaction;
 use App\Services\BookPeriodService;
-use Illuminate\Support\Facades\DB;
+use App\Services\FonnteService;
+use App\Support\ReferenceDataCache;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class ReimbursementController extends Controller
 {
@@ -47,14 +46,14 @@ class ReimbursementController extends Controller
         }
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->whereHas('expenseRequest', static fn ($q2) => $q2->where('description', 'LIKE', '%' . $search . '%'))
-                    ->orWhereHas('user', static fn ($q3) => $q3->where('name', 'LIKE', '%' . $search . '%'));
+                $q->whereHas('expenseRequest', static fn ($q2) => $q2->where('description', 'LIKE', '%'.$search.'%'))
+                    ->orWhereHas('user', static fn ($q3) => $q3->where('name', 'LIKE', '%'.$search.'%'));
             });
         }
 
         $reimbursements = $query->paginate($perPage)->withQueryString();
 
-        $posList = Pos::query()->active()->orderBy('name')->get();
+        $posList = ReferenceDataCache::activePosOrderedByName();
 
         $filters = [
             'status' => $status,
@@ -79,16 +78,16 @@ class ReimbursementController extends Controller
     public function approve(Request $request, $id)
     {
         $reimbursement = Reimbursement::findOrFail($id);
-        
+
         if ($reimbursement->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Reimbursement sudah diproses']);
         }
 
         // Check if transfer proof is required and exists
-        if (!$reimbursement->transfer_proof_file && !$request->hasFile('transfer_proof_file')) {
+        if (! $reimbursement->transfer_proof_file && ! $request->hasFile('transfer_proof_file')) {
             return response()->json([
-                'success' => false, 
-                'message' => 'Bukti transfer/kwitansi wajib diupload sebelum approval!'
+                'success' => false,
+                'message' => 'Bukti transfer/kwitansi wajib diupload sebelum approval!',
             ]);
         }
 
@@ -97,23 +96,23 @@ class ReimbursementController extends Controller
             try {
                 $request->validate([
                     'transfer_proof_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:2048',
-                    'notes' => 'nullable|string|max:500'
+                    'notes' => 'nullable|string|max:500',
                 ]);
             } catch (\Illuminate\Validation\ValidationException $e) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Validasi file gagal: ' . implode(', ', $e->errors()['transfer_proof_file'] ?? ['File tidak valid'])
+                    'message' => 'Validasi file gagal: '.implode(', ', $e->errors()['transfer_proof_file'] ?? ['File tidak valid']),
                 ]);
             }
         } else {
             try {
                 $request->validate([
-                    'notes' => 'nullable|string|max:500'
+                    'notes' => 'nullable|string|max:500',
                 ]);
             } catch (\Illuminate\Validation\ValidationException $e) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Validasi gagal: ' . implode(', ', $e->errors()['notes'] ?? ['Data tidak valid'])
+                    'message' => 'Validasi gagal: '.implode(', ', $e->errors()['notes'] ?? ['Data tidak valid']),
                 ]);
             }
         }
@@ -134,23 +133,24 @@ class ReimbursementController extends Controller
                 'approved_by' => Auth::user()->id,
                 'approved_at' => now(),
                 'notes' => $request->notes,
-                'transfer_proof_file' => $transferProofPath
+                'transfer_proof_file' => $transferProofPath,
             ]);
 
             // Check if expense request has been realized (to avoid double deduction)
             $expenseRequest = $reimbursement->expenseRequest;
             $isRealized = $expenseRequest->realized_at !== null;
-            
+
             // Jika expense request sudah direalisasi, saldo sudah dikurangi saat realisasi
             // Jadi tidak perlu mengurangi saldo lagi saat approve reimbursement
-            if (!$isRealized) {
+            if (! $isRealized) {
                 $pos = Pos::whereKey($reimbursement->expenseRequest->pos_id)->lockForUpdate()->firstOrFail();
 
                 if ((float) $pos->current_balance < (float) $reimbursement->amount) {
                     DB::rollBack();
+
                     return response()->json([
                         'success' => false,
-                        'message' => 'Saldo POS tidak mencukupi untuk reimbursement ini. Saldo tersedia: Rp ' . number_format((float) $pos->current_balance, 0, ',', '.') . '.',
+                        'message' => 'Saldo POS tidak mencukupi untuk reimbursement ini. Saldo tersedia: Rp '.number_format((float) $pos->current_balance, 0, ',', '.').'.',
                     ], 422);
                 }
 
@@ -158,9 +158,9 @@ class ReimbursementController extends Controller
                     'pos_id' => $reimbursement->expenseRequest->pos_id,
                     'type' => 'EXPENSE',
                     'amount' => $reimbursement->amount,
-                    'description' => 'Reimbursement untuk: ' . $reimbursement->expenseRequest->description,
+                    'description' => 'Reimbursement untuk: '.$reimbursement->expenseRequest->description,
                     'reference_id' => $reimbursement->expenseRequest->id,
-                    'transaction_date' => now()->toDateString()
+                    'transaction_date' => now()->toDateString(),
                 ]);
 
                 $pos->decrement('current_balance', (float) $reimbursement->amount);
@@ -171,9 +171,9 @@ class ReimbursementController extends Controller
                     'pos_id' => $reimbursement->expenseRequest->pos_id,
                     'type' => 'EXPENSE',
                     'amount' => $reimbursement->amount,
-                    'description' => 'Reimbursement (sudah dipotong saat realisasi): ' . $reimbursement->expenseRequest->description,
+                    'description' => 'Reimbursement (sudah dipotong saat realisasi): '.$reimbursement->expenseRequest->description,
                     'reference_id' => $reimbursement->expenseRequest->id,
-                    'transaction_date' => now()->toDateString()
+                    'transaction_date' => now()->toDateString(),
                 ]);
             }
 
@@ -198,14 +198,15 @@ class ReimbursementController extends Controller
             ], 422);
         } catch (\Exception $e) {
             DB::rollback();
-            return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()], 500);
+
+            return response()->json(['success' => false, 'message' => 'Terjadi kesalahan: '.$e->getMessage()], 500);
         }
     }
 
     public function reject(Request $request, $id)
     {
         $reimbursement = Reimbursement::findOrFail($id);
-        
+
         if ($reimbursement->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Reimbursement sudah diproses']);
         }
@@ -214,7 +215,7 @@ class ReimbursementController extends Controller
             'status' => 'rejected',
             'approved_by' => Auth::id(),
             'approved_at' => now(),
-            'notes' => $request->notes
+            'notes' => $request->notes,
         ]);
 
         // Send WhatsApp notification
@@ -226,13 +227,13 @@ class ReimbursementController extends Controller
     public function uploadTransferProof(Request $request, $id)
     {
         $reimbursement = Reimbursement::findOrFail($id);
-        
+
         if ($reimbursement->status !== 'pending') {
             return response()->json(['success' => false, 'message' => 'Reimbursement sudah diproses']);
         }
 
         $request->validate([
-            'transfer_proof_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:2048'
+            'transfer_proof_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);
 
         try {
@@ -243,20 +244,20 @@ class ReimbursementController extends Controller
 
             // Upload new file
             $transferProofPath = $request->file('transfer_proof_file')->store('transfer-proofs', 'public');
-            
+
             $reimbursement->update([
-                'transfer_proof_file' => $transferProofPath
+                'transfer_proof_file' => $transferProofPath,
             ]);
 
             return response()->json([
-                'success' => true, 
+                'success' => true,
                 'message' => 'Bukti transfer berhasil diupload!',
-                'file_path' => $transferProofPath
+                'file_path' => $transferProofPath,
             ]);
         } catch (\Exception $e) {
             return response()->json([
-                'success' => false, 
-                'message' => 'Gagal mengupload file: ' . $e->getMessage()
+                'success' => false,
+                'message' => 'Gagal mengupload file: '.$e->getMessage(),
             ]);
         }
     }
@@ -264,47 +265,47 @@ class ReimbursementController extends Controller
     public function downloadTransferProof($id)
     {
         $reimbursement = Reimbursement::findOrFail($id);
-        
-        if (!$reimbursement->transfer_proof_file) {
+
+        if (! $reimbursement->transfer_proof_file) {
             return redirect()->back()->with('error', 'File bukti transfer tidak ditemukan');
         }
 
         $file = Storage::disk('public')->get($reimbursement->transfer_proof_file);
         $fileName = basename($reimbursement->transfer_proof_file);
         $mimeType = mime_content_type(Storage::disk('public')->path($reimbursement->transfer_proof_file));
-        
+
         return response($file, 200, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"'
+            'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
         ]);
     }
 
     public function previewTransferProof($id)
     {
         $reimbursement = Reimbursement::findOrFail($id);
-        
-        if (!$reimbursement->transfer_proof_file) {
+
+        if (! $reimbursement->transfer_proof_file) {
             return response()->json(['error' => 'File bukti transfer tidak ditemukan'], 404);
         }
 
         $fullPath = Storage::disk('public')->path($reimbursement->transfer_proof_file);
-        
-        if (!file_exists($fullPath)) {
+
+        if (! file_exists($fullPath)) {
             return response()->json(['error' => 'File tidak ditemukan'], 404);
         }
 
         $mimeType = mime_content_type($fullPath);
-        
+
         return response()->file($fullPath, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline'
+            'Content-Disposition' => 'inline',
         ]);
     }
 
     private function sendWhatsAppNotification($reimbursement, $action)
     {
-        $fonnteService = new FonnteService();
-        
+        $fonnteService = new FonnteService;
+
         if ($action === 'approved') {
             $fonnteService->sendApprovalNotification($reimbursement);
         } elseif ($action === 'rejected') {

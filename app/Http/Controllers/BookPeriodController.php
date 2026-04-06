@@ -20,6 +20,14 @@ class BookPeriodController extends Controller
             $year = $currentYear;
         }
 
+        $closuresByScopeMonth = BookPeriodClosure::query()
+            ->where('period_year', $year)
+            ->whereIn('scope', [BookPeriodClosure::SCOPE_GENERAL, BookPeriodClosure::SCOPE_KAS_KECIL])
+            ->with('closedByUser')
+            ->get()
+            ->groupBy('scope')
+            ->map(fn ($group) => $group->keyBy('period_month'));
+
         $rows = [];
         $currentMonth = (int) now()->month;
         for ($m = 12; $m >= 1; $m--) {
@@ -27,18 +35,8 @@ class BookPeriodController extends Controller
                 continue;
             }
             $d = Carbon::createFromDate($year, $m, 1)->startOfMonth();
-            $general = BookPeriodClosure::query()
-                ->where('scope', BookPeriodClosure::SCOPE_GENERAL)
-                ->where('period_year', $year)
-                ->where('period_month', $m)
-                ->with('closedByUser')
-                ->first();
-            $kas = BookPeriodClosure::query()
-                ->where('scope', BookPeriodClosure::SCOPE_KAS_KECIL)
-                ->where('period_year', $year)
-                ->where('period_month', $m)
-                ->with('closedByUser')
-                ->first();
+            $general = ($closuresByScopeMonth->get(BookPeriodClosure::SCOPE_GENERAL) ?? collect())->get($m);
+            $kas = ($closuresByScopeMonth->get(BookPeriodClosure::SCOPE_KAS_KECIL) ?? collect())->get($m);
             $rows[] = [
                 'year' => $year,
                 'month' => $m,
@@ -95,10 +93,10 @@ class BookPeriodController extends Controller
 
         $periode = BookPeriodService::formatPeriodId(Carbon::createFromDate($year, $month, 1));
 
-        $message = 'Tutup buku berhasil untuk ' . $periode . ' (' . count($scopes) . ' lingkup).';
+        $message = 'Tutup buku berhasil untuk '.$periode.' ('.count($scopes).' lingkup).';
         if ($closesKasKecil && $returnedToOffering > 0.01) {
-            $message .= ' Sisa kas kecil Rp ' . number_format($returnedToOffering, 0, ',', '.')
-                . ' dikembalikan ke Persembahan (akhir periode).';
+            $message .= ' Sisa kas kecil Rp '.number_format($returnedToOffering, 0, ',', '.')
+                .' dikembalikan ke Persembahan (akhir periode).';
         }
 
         return redirect()->route('book-periods.index', ['year' => $year])->with('success', $message);
@@ -131,7 +129,8 @@ class BookPeriodController extends Controller
             if ($e->getMessage() === 'no_closure') {
                 return redirect()->back()->with('error', 'Periode ini tidak dalam status tutup buku.');
             }
-            return redirect()->back()->with('error', 'Gagal membuka buku: ' . $e->getMessage());
+
+            return redirect()->back()->with('error', 'Gagal membuka buku: '.$e->getMessage());
         }
 
         $periode = BookPeriodService::formatPeriodId(
@@ -139,6 +138,6 @@ class BookPeriodController extends Controller
         );
 
         return redirect()->route('book-periods.index', ['year' => $year])
-            ->with('success', 'Buku dibuka kembali untuk ' . BookPeriodService::scopeLabel($scope) . ' — ' . $periode . '.');
+            ->with('success', 'Buku dibuka kembali untuk '.BookPeriodService::scopeLabel($scope).' — '.$periode.'.');
     }
 }

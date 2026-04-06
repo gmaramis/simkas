@@ -1,48 +1,44 @@
 <?php
 
-if (!function_exists('format_currency')) {
+if (! function_exists('format_currency')) {
     /**
      * Format currency dengan format Indonesia
-     * 
-     * @param float|int|string $amount
-     * @param bool $showSymbol
-     * @return string
+     *
+     * @param  float|int|string  $amount
      */
     function format_currency($amount, bool $showSymbol = true): string
     {
-        $formatted = number_format((float)$amount, 0, ',', '.');
+        $formatted = number_format((float) $amount, 0, ',', '.');
+
         return $showSymbol ? "Rp {$formatted}" : $formatted;
     }
 }
 
-if (!function_exists('format_date')) {
+if (! function_exists('format_date')) {
     /**
      * Format tanggal dengan format Indonesia
-     * 
-     * @param string|\DateTime|\Carbon\Carbon $date
-     * @param string $format
-     * @return string
+     *
+     * @param  string|\DateTime|\Carbon\Carbon  $date
      */
     function format_date($date, string $format = 'd M Y'): string
     {
         if (is_string($date)) {
             $date = \Carbon\Carbon::parse($date);
         }
-        
+
         if ($date instanceof \DateTime) {
             $date = \Carbon\Carbon::instance($date);
         }
-        
+
         return $date->format($format);
     }
 }
 
-if (!function_exists('format_datetime')) {
+if (! function_exists('format_datetime')) {
     /**
      * Format tanggal dan waktu dengan format Indonesia
-     * 
-     * @param string|\DateTime|\Carbon\Carbon $date
-     * @return string
+     *
+     * @param  string|\DateTime|\Carbon\Carbon  $date
      */
     function format_datetime($date): string
     {
@@ -50,7 +46,7 @@ if (!function_exists('format_datetime')) {
     }
 }
 
-if (!function_exists('permission_label')) {
+if (! function_exists('permission_label')) {
     /**
      * Ubah nama permission teknis ke label yang mudah dibaca (Indonesia)
      */
@@ -69,11 +65,17 @@ if (!function_exists('permission_label')) {
             'view-reports' => 'Lihat Laporan',
             'export-reports' => 'Ekspor Laporan',
             'manage-kas-kecil' => 'Kelola Kas Kecil',
+            'manage-kas-kecil-categories' => 'Kas kecil — kelola kategori & sub-kategori',
             'transfer-kas-kecil-from-offering' => 'Transfer Kas Kecil dari Persembahan',
             'manage-book-periods' => 'Kelola Tutup Buku / Periode',
             'manage-setup' => 'Kelola Setup',
             'view-setup' => 'Lihat Setup',
             'setup-initial-balance' => 'Setup Saldo Awal',
+            'view-youth-fund' => 'Dana Youth — buka menu & halaman ringkasan',
+            'manage-youth-fund-transactions' => 'Dana Youth — catat pemasukan & ajukan pengeluaran',
+            'view-social-fund' => 'Dana Sosial — buka menu & halaman ringkasan',
+            'manage-social-fund-transactions' => 'Dana Sosial — catat pemasukan & ajukan pengeluaran',
+            'access-kas-kecil' => 'Kas kecil — akses staf (dashboard & modul kas saja)',
         ];
 
         if (isset($fullMap[$name])) {
@@ -95,7 +97,7 @@ if (!function_exists('permission_label')) {
         foreach ($words as $w) {
             $result[] = $wordMap[$w] ?? ucfirst($w);
         }
+
         return implode(' ', $result);
     }
 }
-
