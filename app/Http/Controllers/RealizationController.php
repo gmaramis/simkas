@@ -11,6 +11,7 @@ use App\Services\BookPeriodService;
 use App\Services\FonnteService;
 use App\Support\FundRealizationAccess;
 use App\Support\LimitedFundCoordinatorAccess;
+use App\Support\NavNotificationCache;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
@@ -331,7 +332,7 @@ class RealizationController extends Controller
 
         $expenseRequest->refresh();
         $pos->refresh();
-        $this->clearCaches($pos);
+        $this->clearCaches($pos, $expenseRequest);
         $finalBalance = $this->getFinalBalance($pos);
 
         return $this->createSuccessResponse($expenseRequest, $realAmount, $finalBalance, $pos);
@@ -434,6 +435,8 @@ class RealizationController extends Controller
         Log::info('Reimbursement record created', [
             'reimbursement_id' => $reimbursement->id,
         ]);
+
+        NavNotificationCache::forgetPendingReimbursements();
 
         // Create reimbursement items
         $reimbursementItem = ReimbursementItem::create([
@@ -850,13 +853,16 @@ class RealizationController extends Controller
     /**
      * Clear relevant caches
      */
-    private function clearCaches(Pos $pos): void
+    private function clearCaches(Pos $pos, ?ExpenseRequest $expenseRequest = null): void
     {
         Cache::forget('pos_balance_'.$pos->id);
         Cache::forget('total_pos_balance');
         Cache::forget('dashboard_stats');
         Cache::forget('active_pos_list');
         Cache::forget('pending_realization_count');
+        if ($expenseRequest) {
+            NavNotificationCache::forgetPendingRealizationForExpenseApplicant((int) $expenseRequest->user_id);
+        }
     }
 
     /**

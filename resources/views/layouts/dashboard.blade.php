@@ -118,6 +118,9 @@
                                     <a href="{{ route('approval.index') }}" class="{{ $sidebarItemClass }} {{ request()->routeIs('approval.*') ? 'bg-white/20' : '' }}">
                                         <i class="fas fa-check-circle mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
                                         <span class="min-w-0 flex-1">Persetujuan</span>
+                                        @if(($pendingApprovalCount ?? 0) > 0)
+                                            <span class="mt-0.5 shrink-0 rounded-full bg-rose-400 px-2 py-0.5 text-xs font-semibold text-rose-950" title="{{ $pendingApprovalCount }} pengajuan menunggu persetujuan">{{ $pendingApprovalCount > 9 ? '9+' : $pendingApprovalCount }}</span>
+                                        @endif
                                     </a>
                                 @endif
                                 @if($navRealisasiMain)
@@ -132,12 +135,18 @@
                                     <a href="{{ route('realization.index') }}" class="{{ $sidebarItemClass }} {{ request()->routeIs('realization.*') ? 'bg-white/20' : '' }}">
                                         <i class="fas fa-receipt mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
                                         <span class="min-w-0 flex-1">{{ $navRealisasiLabel }}</span>
+                                        @if(($pendingRealizationCount ?? 0) > 0)
+                                            <span class="mt-0.5 shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-semibold text-indigo-900" title="{{ $pendingRealizationCount }} belum direalisasi">{{ $pendingRealizationCount > 9 ? '9+' : $pendingRealizationCount }}</span>
+                                        @endif
                                     </a>
                                 @endif
                                 @if($navShowReimbursement)
                                     <a href="{{ route('reimbursement.index') }}" class="{{ $sidebarItemClass }} {{ request()->routeIs('reimbursement.*') ? 'bg-white/20' : '' }}">
                                         <i class="fas fa-money-bill-wave mt-0.5 w-4 shrink-0 text-center opacity-90"></i>
                                         <span class="min-w-0 flex-1">Reimbursement</span>
+                                        @if(($pendingReimbursementCount ?? 0) > 0)
+                                            <span class="mt-0.5 shrink-0 rounded-full bg-teal-300 px-2 py-0.5 text-xs font-semibold text-teal-950" title="{{ $pendingReimbursementCount }} reimbursement menunggu">{{ $pendingReimbursementCount > 9 ? '9+' : $pendingReimbursementCount }}</span>
+                                        @endif
                                     </a>
                                 @endif
                             </div>
@@ -299,6 +308,22 @@
                             <i class="fas fa-receipt text-xl"></i>
                             @if(($pendingRealizationCount ?? 0) > 0)
                             <span class="absolute -top-0.5 -right-0.5 bg-orange-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-medium">{{ $pendingRealizationCount > 9 ? '9+' : $pendingRealizationCount }}</span>
+                            @endif
+                        </a>
+                        @elseif(\App\Support\LimitedFundCoordinatorAccess::restrictedToLimitedFundCoordinator(auth()->user()))
+                        <a href="{{ route('realization.index') }}" class="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition" title="{{ ($pendingRealizationCount ?? 0) > 0 ? ($pendingRealizationCount ?? 0) . ' pengajuan belum direalisasi' : 'Realisasi' }}">
+                            <i class="fas fa-receipt text-xl"></i>
+                            @if(($pendingRealizationCount ?? 0) > 0)
+                            <span class="absolute -top-0.5 -right-0.5 bg-orange-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-medium">{{ $pendingRealizationCount > 9 ? '9+' : $pendingRealizationCount }}</span>
+                            @endif
+                        </a>
+                        @endif
+
+                        @if(auth()->user()->hasRole('admin') || auth()->user()->hasPermissionTo('manage-reimbursements'))
+                        <a href="{{ route('reimbursement.index') }}" class="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition" title="{{ ($pendingReimbursementCount ?? 0) > 0 ? ($pendingReimbursementCount ?? 0) . ' reimbursement menunggu' : 'Reimbursement' }}">
+                            <i class="fas fa-money-bill-wave text-xl"></i>
+                            @if(($pendingReimbursementCount ?? 0) > 0)
+                            <span class="absolute -top-0.5 -right-0.5 min-w-[1.25rem] h-5 px-1 bg-teal-600 text-white text-xs rounded-full flex items-center justify-center font-medium">{{ $pendingReimbursementCount > 9 ? '9+' : $pendingReimbursementCount }}</span>
                             @endif
                         </a>
                         @endif

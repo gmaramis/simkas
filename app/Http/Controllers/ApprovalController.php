@@ -6,6 +6,7 @@ use App\Models\ExpenseRequest;
 use App\Models\Pos;
 use App\Models\Transaction;
 use App\Services\BookPeriodService;
+use App\Support\NavNotificationCache;
 use App\Support\ReferenceDataCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -144,6 +145,7 @@ class ApprovalController extends Controller
             // Clear cache
             Cache::forget('pending_requests_count');
             Cache::forget('pending_realization_count');
+            NavNotificationCache::forgetPendingRealizationForExpenseApplicant((int) $expenseRequest->user_id);
             Cache::forget('total_pos_balance');
             Cache::forget('active_pos_list');
             Cache::forget('dashboard_stats');

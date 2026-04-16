@@ -7,6 +7,7 @@ use App\Models\Reimbursement;
 use App\Models\Transaction;
 use App\Services\BookPeriodService;
 use App\Services\FonnteService;
+use App\Support\NavNotificationCache;
 use App\Support\ReferenceDataCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -183,6 +184,7 @@ class ReimbursementController extends Controller
             Cache::forget('total_pos_balance');
             Cache::forget('active_pos_list');
             Cache::forget('dashboard_stats');
+            NavNotificationCache::forgetPendingReimbursements();
 
             // Send WhatsApp notification
             $this->sendWhatsAppNotification($reimbursement, 'approved');
@@ -217,6 +219,8 @@ class ReimbursementController extends Controller
             'approved_at' => now(),
             'notes' => $request->notes,
         ]);
+
+        NavNotificationCache::forgetPendingReimbursements();
 
         // Send WhatsApp notification
         $this->sendWhatsAppNotification($reimbursement, 'rejected');

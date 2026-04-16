@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\NavNotificationCache;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -93,6 +94,7 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
         Cache::forget('active_kas_kecil_categories_list');
         Cache::forget('pending_requests_count');
         Cache::forget('pending_realization_count');
+        NavNotificationCache::forgetPendingReimbursements();
         Cache::forget('total_pos_balance');
         Cache::forget('dashboard_stats');
 
