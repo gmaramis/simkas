@@ -622,11 +622,11 @@ class RealizationController extends Controller
                 'transaction_date' => now()->toDateString(), // Tanggal realisasi
             ]);
         } else {
-            // Jika sudah ada transaksi dari approval, JANGAN di-update
-            // Hanya update receipt_file dan transaction_date untuk audit trail
+            // Transaksi persetujuan memakai plafon; setelah realisasi buku harus mencatat nilai sebenarnya
             $existingTransaction->update([
+                'amount' => $realAmount,
                 'receipt_file' => $filePaths['purchase_receipt'],
-                'transaction_date' => now()->toDateString(), // Update tanggal realisasi
+                'transaction_date' => now()->toDateString(),
             ]);
         }
 
