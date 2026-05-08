@@ -199,19 +199,32 @@
                                         <a href="{{ route('realization.detail', $request->id) }}" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 hover:bg-purple-200 transition duration-200">
                                             <i class="fas fa-eye mr-1"></i>Detail
                                         </a>
-                                        @if($request->purchase_receipt_file)
-                                            <a href="{{ route('realization.download', [$request->id, 'purchase']) }}" target="_blank" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition duration-200">
-                                                <i class="fas fa-file-invoice mr-1"></i>Nota Pembelian
+                                        @if($request->purchaseReceipts->isNotEmpty())
+                                            <a href="{{ route('realization.detail', $request->id) }}" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition duration-200">
+                                                <i class="fas fa-eye mr-1"></i>{{ $request->purchaseReceipts->count() }} nota — pratinjau di detail
+                                            </a>
+                                        @elseif($request->purchase_receipt_file)
+                                            <a href="{{ route('realization.preview', [$request->id, 'purchase']) }}" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 transition duration-200">
+                                                <i class="fas fa-eye mr-1"></i>Pratinjau nota
+                                            </a>
+                                            <a href="{{ route('realization.download', [$request->id, 'purchase']) }}" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 transition duration-200" title="Unduh file">
+                                                <i class="fas fa-download mr-1"></i>Unduh
                                             </a>
                                         @endif
                                         @if($request->return_receipt_file)
-                                            <a href="{{ route('realization.download', [$request->id, 'return']) }}" target="_blank" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 hover:bg-green-200 transition duration-200">
-                                                <i class="fas fa-undo mr-1"></i>Bukti Pengembalian
+                                            <a href="{{ route('realization.preview', [$request->id, 'return']) }}" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 hover:bg-green-200 transition duration-200">
+                                                <i class="fas fa-eye mr-1"></i>Pratinjau pengembalian
+                                            </a>
+                                            <a href="{{ route('realization.download', [$request->id, 'return']) }}" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border border-green-200 bg-white text-green-700 hover:bg-green-50 transition duration-200" title="Unduh file">
+                                                <i class="fas fa-download mr-1"></i>Unduh
                                             </a>
                                         @endif
                                         @if($request->excess_receipt_file)
-                                            <a href="{{ route('realization.download', [$request->id, 'excess']) }}" target="_blank" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 hover:bg-red-200 transition duration-200">
-                                                <i class="fas fa-plus mr-1"></i>Bukti Tambahan
+                                            <a href="{{ route('realization.preview', [$request->id, 'excess']) }}" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 hover:bg-red-200 transition duration-200">
+                                                <i class="fas fa-eye mr-1"></i>Pratinjau tambahan
+                                            </a>
+                                            <a href="{{ route('realization.download', [$request->id, 'excess']) }}" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border border-red-200 bg-white text-red-700 hover:bg-red-50 transition duration-200" title="Unduh file">
+                                                <i class="fas fa-download mr-1"></i>Unduh
                                             </a>
                                         @endif
                                     </div>
@@ -450,22 +463,39 @@
                                class="bg-blue-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-blue-600 transition duration-200 flex items-center">
                                 <i class="fas fa-eye mr-1"></i>Detail
                             </a>
-                            @if($group['expense_request']->purchase_receipt_file)
+                            @if($group['expense_request']->purchaseReceipts->isNotEmpty())
+                            <a href="{{ route('realization.detail', $group['expense_request_id']) }}" 
+                               class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-green-600 transition duration-200 flex items-center">
+                                <i class="fas fa-eye mr-1"></i>{{ $group['expense_request']->purchaseReceipts->count() }} nota — pratinjau di detail
+                            </a>
+                            @elseif($group['expense_request']->purchase_receipt_file)
+                            <a href="{{ route('realization.preview', [$group['expense_request_id'], 'purchase']) }}" 
+                               target="_blank" rel="noopener" class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-green-600 transition duration-200 flex items-center">
+                                <i class="fas fa-eye mr-1"></i>Pratinjau nota
+                            </a>
                             <a href="{{ route('realization.download', [$group['expense_request_id'], 'purchase']) }}" 
-                               target="_blank" class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-green-600 transition duration-200 flex items-center">
-                                <i class="fas fa-file-invoice mr-1"></i>Nota
+                               class="bg-white text-green-700 border border-green-400 px-3 py-1 rounded-lg text-sm hover:bg-green-50 transition duration-200 flex items-center" title="Unduh file">
+                                <i class="fas fa-download mr-1"></i>Unduh
                             </a>
                             @endif
                             @if($group['expense_request']->return_receipt_file)
+                            <a href="{{ route('realization.preview', [$group['expense_request_id'], 'return']) }}" 
+                               target="_blank" rel="noopener" class="bg-orange-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-orange-600 transition duration-200 flex items-center">
+                                <i class="fas fa-eye mr-1"></i>Pratinjau return
+                            </a>
                             <a href="{{ route('realization.download', [$group['expense_request_id'], 'return']) }}" 
-                               target="_blank" class="bg-orange-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-orange-600 transition duration-200 flex items-center">
-                                <i class="fas fa-undo mr-1"></i>Return
+                               class="bg-white text-orange-700 border border-orange-400 px-3 py-1 rounded-lg text-sm hover:bg-orange-50 transition duration-200 flex items-center">
+                                <i class="fas fa-download mr-1"></i>Unduh
                             </a>
                             @endif
                             @if($group['expense_request']->excess_receipt_file)
+                            <a href="{{ route('realization.preview', [$group['expense_request_id'], 'excess']) }}" 
+                               target="_blank" rel="noopener" class="bg-red-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-red-600 transition duration-200 flex items-center">
+                                <i class="fas fa-eye mr-1"></i>Pratinjau excess
+                            </a>
                             <a href="{{ route('realization.download', [$group['expense_request_id'], 'excess']) }}" 
-                               target="_blank" class="bg-red-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-red-600 transition duration-200 flex items-center">
-                                <i class="fas fa-plus mr-1"></i>Excess
+                               class="bg-white text-red-700 border border-red-400 px-3 py-1 rounded-lg text-sm hover:bg-red-50 transition duration-200 flex items-center">
+                                <i class="fas fa-download mr-1"></i>Unduh
                             </a>
                             @endif
                         </div>

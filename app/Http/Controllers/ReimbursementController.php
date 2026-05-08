@@ -70,7 +70,7 @@ class ReimbursementController extends Controller
 
     public function show($id)
     {
-        $reimbursement = Reimbursement::with(['user', 'expenseRequest.pos', 'approvedBy', 'items'])
+        $reimbursement = Reimbursement::with(['user', 'expenseRequest.pos', 'expenseRequest.purchaseReceipts', 'approvedBy', 'items'])
             ->findOrFail($id);
 
         return view('reimbursement.show', compact('reimbursement'));

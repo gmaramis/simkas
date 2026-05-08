@@ -126,8 +126,37 @@ use Illuminate\Support\Facades\Storage;
         </div>
         <div class="p-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Purchase Receipt -->
-                @if($expenseRequest->purchase_receipt_file)
+                <!-- Purchase receipts (multi-nota + rincian nominal) -->
+                @if($expenseRequest->purchaseReceipts->isNotEmpty())
+                <div class="md:col-span-2 space-y-4">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">
+                        <i class="fas fa-file-invoice mr-2 text-blue-500"></i>Nota pembelian (per nota)
+                    </h3>
+                    <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-gray-50 text-gray-700">
+                                <tr>
+                                    <th class="text-left px-4 py-2 font-semibold">#</th>
+                                    <th class="text-left px-4 py-2 font-semibold">Nominal</th>
+                                    <th class="text-left px-4 py-2 font-semibold">Bukti</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($expenseRequest->purchaseReceipts as $idx => $pr)
+                                <tr class="border-t border-gray-100">
+                                    <td class="px-4 py-2">{{ $idx + 1 }}</td>
+                                    <td class="px-4 py-2 font-medium">Rp {{ number_format((float) $pr->amount, 0, ',', '.') }}</td>
+                                    <td class="px-4 py-2">
+                                        <button type="button" onclick="previewReceipt('{{ Storage::url($pr->file_path) }}')" class="text-green-600 hover:underline mr-3">Pratinjau</button>
+                                        <a href="{{ route('realization.download-purchase-line', [$expenseRequest->id, $pr->id]) }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Unduh</a>
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                @elseif($expenseRequest->purchase_receipt_file)
                 <div class="border border-gray-200 rounded-lg p-4">
                     <h3 class="text-lg font-semibold text-gray-900 mb-3">
                         <i class="fas fa-file-invoice mr-2 text-blue-500"></i>Nota Pembelian
@@ -137,13 +166,13 @@ use Illuminate\Support\Facades\Storage;
                             <span class="text-sm text-gray-600">File:</span>
                             <span class="text-sm font-medium text-gray-900">{{ basename($expenseRequest->purchase_receipt_file) }}</span>
                         </div>
-                        <div class="flex space-x-2">
-                            <a href="{{ route('realization.download', [$expenseRequest->id, 'purchase']) }}" target="_blank" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center">
-                                <i class="fas fa-download mr-2"></i>Download
-                            </a>
-                            <button onclick="previewReceipt('{{ Storage::url($expenseRequest->purchase_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
-                                <i class="fas fa-eye mr-2"></i>Preview
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="previewReceipt('{{ Storage::url($expenseRequest->purchase_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
+                                <i class="fas fa-eye mr-2"></i>Pratinjau
                             </button>
+                            <a href="{{ route('realization.download', [$expenseRequest->id, 'purchase']) }}" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center border border-blue-600">
+                                <i class="fas fa-download mr-2"></i>Unduh
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -160,13 +189,13 @@ use Illuminate\Support\Facades\Storage;
                             <span class="text-sm text-gray-600">File:</span>
                             <span class="text-sm font-medium text-gray-900">{{ basename($expenseRequest->return_receipt_file) }}</span>
                         </div>
-                        <div class="flex space-x-2">
-                            <a href="{{ route('realization.download', [$expenseRequest->id, 'return']) }}" target="_blank" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center">
-                                <i class="fas fa-download mr-2"></i>Download
-                            </a>
-                            <button onclick="previewReceipt('{{ Storage::url($expenseRequest->return_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
-                                <i class="fas fa-eye mr-2"></i>Preview
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="previewReceipt('{{ Storage::url($expenseRequest->return_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
+                                <i class="fas fa-eye mr-2"></i>Pratinjau
                             </button>
+                            <a href="{{ route('realization.download', [$expenseRequest->id, 'return']) }}" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center border border-blue-600">
+                                <i class="fas fa-download mr-2"></i>Unduh
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -183,13 +212,13 @@ use Illuminate\Support\Facades\Storage;
                             <span class="text-sm text-gray-600">File:</span>
                             <span class="text-sm font-medium text-gray-900">{{ basename($expenseRequest->excess_receipt_file) }}</span>
                         </div>
-                        <div class="flex space-x-2">
-                            <a href="{{ route('realization.download', [$expenseRequest->id, 'excess']) }}" target="_blank" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center">
-                                <i class="fas fa-download mr-2"></i>Download
-                            </a>
-                            <button onclick="previewReceipt('{{ Storage::url($expenseRequest->excess_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
-                                <i class="fas fa-eye mr-2"></i>Preview
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="previewReceipt('{{ Storage::url($expenseRequest->excess_receipt_file) }}')" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition duration-300 flex items-center">
+                                <i class="fas fa-eye mr-2"></i>Pratinjau
                             </button>
+                            <a href="{{ route('realization.download', [$expenseRequest->id, 'excess']) }}" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center border border-blue-600">
+                                <i class="fas fa-download mr-2"></i>Unduh
+                            </a>
                         </div>
                     </div>
                 </div>

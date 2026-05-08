@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 
 class KasKecilTransaction extends Model
@@ -100,6 +101,12 @@ class KasKecilTransaction extends Model
     public function subcategory(): BelongsTo
     {
         return $this->belongsTo(KasKecilSubcategory::class, 'kas_kecil_subcategory_id');
+    }
+
+    /** Baris nota realisasi (multi file + nominal per nota). */
+    public function receiptItems(): HasMany
+    {
+        return $this->hasMany(KasKecilTransactionReceipt::class, 'kas_kecil_transaction_id')->orderBy('sort_order');
     }
 
     /**

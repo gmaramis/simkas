@@ -43,6 +43,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Debug exception page: Phiki syntax highlighting
+    |--------------------------------------------------------------------------
+    |
+    | Laravel 12+ uses Phiki for colored code on the HTML exception page. Parsing
+    | TextMate grammars can exceed PHP max_execution_time on some setups (e.g.
+    | PHP 8.4). Set to false for a fast plain-code fallback; true for full colors.
+    |
+    */
+
+    'debug_exception_syntax_phiki' => (bool) env('APP_DEBUG_EXCEPTION_SYNTAX_PHIKI', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
     |

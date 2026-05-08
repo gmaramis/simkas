@@ -349,7 +349,7 @@
                                     <div class="flex-1">
                                         <!-- Type & Category -->
                                         @php
-                                            $hasReceipt = !empty($transaction->receipt_path);
+                                            $hasReceipt = ! empty($transaction->receipt_path) || $transaction->receiptItems->isNotEmpty();
                                             $expenseDebitNeedsProof = $transaction->transaction_type === 'expense' && $transaction->type === 'debit';
                                             $pendingKkRealization = $transaction->isPendingKasKecilRealization();
                                         @endphp
@@ -383,11 +383,20 @@
                                             @endif
                                         </div>
                                         @if($hasReceipt)
-                                        <div class="mb-2">
-                                            <a href="{{ Storage::url($transaction->receipt_path) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
-                                                <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                                                Lihat file bukti
-                                            </a>
+                                        <div class="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+                                            @if($transaction->receiptItems->isNotEmpty())
+                                                @foreach($transaction->receiptItems as $ri)
+                                                    <a href="{{ route('kas-kecil.receipt-line.download', [$transaction->id, $ri->id]) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                                                        <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                                        Nota {{ $loop->iteration }} (Rp {{ number_format((float) $ri->amount, 0, ',', '.') }})
+                                                    </a>
+                                                @endforeach
+                                            @elseif($transaction->receipt_path)
+                                                <a href="{{ Storage::url($transaction->receipt_path) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
+                                                    <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                                    Lihat file bukti
+                                                </a>
+                                            @endif
                                         </div>
                                         @endif
                                         

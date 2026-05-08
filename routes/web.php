@@ -83,6 +83,8 @@ Route::middleware(['auth'])->group(function () {
     // Realisasi: gembala youth tetap perlu akses; staf kas saja yang diblok di sini
     Route::middleware(['finance_except_kas_office'])->prefix('realization')->name('realization.')->group(function () {
         Route::get('/', [RealizationController::class, 'index'])->name('index');
+        Route::get('/{id}/purchase-receipts/{purchaseReceipt}/download', [RealizationController::class, 'downloadPurchaseReceiptLine'])->name('download-purchase-line');
+        Route::get('/{id}/purchase-receipts/{purchaseReceipt}/preview', [RealizationController::class, 'previewPurchaseReceiptLine'])->name('preview-purchase-line');
         Route::get('/{id}', [RealizationController::class, 'show'])->name('show');
         Route::get('/{id}/detail', [RealizationController::class, 'detail'])->name('detail');
         Route::post('/{id}/realize', [RealizationController::class, 'realize'])->name('realize');
@@ -204,6 +206,8 @@ Route::middleware(['auth'])->group(function () {
             Route::put('/settings', [KasKecilController::class, 'updateSettings'])->name('settings.update');
         });
 
+        Route::get('/{id}/receipt-lines/{receiptItem}/download', [KasKecilController::class, 'downloadRealizationReceiptLine'])->name('receipt-line.download');
+        Route::get('/{id}/receipt-lines/{receiptItem}/preview', [KasKecilController::class, 'previewRealizationReceiptLine'])->name('receipt-line.preview');
         Route::get('/{id}/realize', [KasKecilController::class, 'realizeForm'])->name('realize');
         Route::post('/{id}/realize', [KasKecilController::class, 'realizeStore'])->name('realize.store');
         Route::get('/{id}/edit', [KasKecilController::class, 'edit'])->name('edit');

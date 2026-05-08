@@ -32,7 +32,9 @@ Artisan::command('app:wipe-dummy-data {--yes : Jalankan tanpa konfirmasi} {--fil
         // Child tables dulu
         'reimbursement_items',
         'reimbursements',
+        'expense_request_purchase_receipts',
         'transactions',
+        'kas_kecil_transaction_receipts',
         'expense_requests',
         'kas_kecil_transactions',
         'jobs',

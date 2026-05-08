@@ -82,20 +82,25 @@
                 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">
-                        <i class="fas fa-money-bill-wave mr-2"></i>Jumlah Real Pembelian
+                        <i class="fas fa-money-bill-wave mr-2"></i>Nominal per nota &amp; total real
                     </label>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <p class="text-xs text-gray-600 mb-3">Tambahkan satu baris per nota: unggah file dan isi nominal sesuai nota. <strong>Total real pembelian</strong> dihitung otomatis.</p>
+                    <div id="purchaseReceiptRows" class="space-y-4"></div>
+                    <button type="button" id="addPurchaseReceiptRow" class="mt-3 inline-flex items-center px-4 py-2 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 text-sm font-medium hover:bg-blue-100">
+                        <i class="fas fa-plus mr-2"></i>Tambah nota
+                    </button>
+                    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm text-gray-600 mb-1">Jumlah yang diajukan</label>
+                            <label class="block text-sm text-gray-600 mb-1">Jumlah yang diajukan (plafon)</label>
                             <div class="px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-gray-700">
                                 Rp {{ number_format($expenseRequest->amount, 0, ',', '.') }}
                             </div>
                         </div>
                         <div>
-                            <label class="block text-sm text-gray-600 mb-1">Jumlah real pembelian</label>
-                            <input type="text" name="real_amount" id="realAmountInput" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Masukkan jumlah real (contoh: 1,000,000)" value="{{ $expenseRequest->real_amount ? number_format($expenseRequest->real_amount, 0, ',', '.') : '' }}">
-                            <input type="hidden" name="real_amount_numeric" id="realAmountNumeric">
-                            <p class="text-xs text-gray-500 mt-1">Sesuai total di nota / bukti pembayaran (boleh lebih kecil atau sama dengan plafon)</p>
+                            <label class="block text-sm text-gray-600 mb-1">Total real pembelian (otomatis)</label>
+                            <input type="text" id="realAmountDisplay" readonly class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-900 font-semibold" value="Rp 0">
+                            <input type="hidden" id="realAmountNumeric" value="">
+                            <p class="text-xs text-gray-500 mt-1">Jumlah ini dipakai untuk koreksi saldo POS setelah disimpan.</p>
                         </div>
                     </div>
                     <div id="realizationDiffPanel" class="mt-4 hidden rounded-lg border p-4 text-sm" role="status" aria-live="polite">
@@ -109,34 +114,7 @@
                     </div>
                 </div>
 
-                <!-- Purchase Receipt Upload -->
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">
-                        <i class="fas fa-file-upload mr-2"></i>Nota Pembelian
-                    </label>
-                    <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg hover:border-blue-400 transition duration-300" id="dropZone">
-                        <div class="space-y-1 text-center">
-                            <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
-                            <div class="flex text-sm text-gray-600">
-                                <label for="purchase_receipt_file" class="relative cursor-pointer bg-white rounded-md font-medium text-blue-600 hover:text-blue-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-blue-500">
-                                    <span>Upload file</span>
-                                    <input id="purchase_receipt_file" name="purchase_receipt_file" type="file" class="sr-only" accept=".pdf,.jpg,.jpeg,.png" required>
-                                </label>
-                                <p class="pl-1">atau drag and drop</p>
-                            </div>
-                            <p class="text-xs text-gray-500">PDF, JPG, PNG hingga 2MB</p>
-                        </div>
-                    </div>
-                    <div id="fileInfo" class="hidden mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                        <div class="flex items-center">
-                            <i class="fas fa-file text-blue-600 mr-2"></i>
-                            <span class="text-blue-800 font-medium" id="fileName"></span>
-                            <button type="button" onclick="removeFile()" class="ml-auto text-blue-600 hover:text-blue-800">
-                                <i class="fas fa-times"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <!-- Purchase Receipt Upload (per baris — diisi oleh JS) -->
 
                 <!-- Realization Notes -->
                 <div>
@@ -160,6 +138,7 @@
 @endsection
 
 @section('scripts')
+<script src="{{ asset('js/receipt-image-compress.js') }}"></script>
 <script>
 /* Notifikasi tengah layar; opts: title?, message, variant (error|success|warning), onClose? */
 function showCenterNotice(opts) {
@@ -243,178 +222,112 @@ function showCenterNotice(opts) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    const fileInput = document.getElementById('purchase_receipt_file');
     const form = document.getElementById('realizationForm');
-
-    if (fileInput) {
-        fileInput.addEventListener('change', function(e) {
-            // Show file info
-            const file = e.target.files[0];
-            const fileName = document.getElementById('fileName');
-            const fileInfo = document.getElementById('fileInfo');
-            const dropZone = document.getElementById('dropZone');
-            
-            if (fileName && fileInfo && dropZone) {
-                fileName.textContent = file.name;
-                fileInfo.classList.remove('hidden');
-                dropZone.classList.add('hidden');
-            }
-        });
-    }
-    
-    if (form) {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-
-            const realInput = document.getElementById('realAmountInput');
-            const hiddenNumeric = document.getElementById('realAmountNumeric');
-            if (realInput && hiddenNumeric) {
-                hiddenNumeric.value = String(realInput.value || '').replace(/\D/g, '');
-            }
-
-            const fileInput = document.getElementById('purchase_receipt_file');
-
-            if (!hiddenNumeric || !hiddenNumeric.value || parseInt(hiddenNumeric.value, 10) < 1) {
-                showCenterNotice({
-                    variant: 'warning',
-                    title: 'Data belum lengkap',
-                    message: 'Jumlah real pembelian harus lebih dari 0.',
-                });
-                return;
-            }
-
-            const approvedAmt = @json((float) $expenseRequest->amount);
-            const realParsed = parseFloat(String(hiddenNumeric.value).replace(/\D/g, '')) || 0;
-            if (realParsed > approvedAmt + 0.01) {
-                const ok = window.confirm(
-                    'Jumlah real (Rp ' + realParsed.toLocaleString('id-ID') + ') melebihi plafon disetujui (Rp ' +
-                    approvedAmt.toLocaleString('id-ID') + ').\n\nPastikan kelebihan sudah disepakati dan saldo POS mencukupi. Lanjutkan realisasi?'
-                );
-                if (!ok) {
-                    return;
-                }
-            }
-
-            if (!fileInput.files[0]) {
-                showCenterNotice({
-                    variant: 'warning',
-                    title: 'Data belum lengkap',
-                    message: 'Harap upload nota pembelian terlebih dahulu.',
-                });
-                return;
-            }
-
-            const submitBtn = form.querySelector('button[type="submit"]');
-            const originalText = submitBtn.innerHTML;
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Mengupload...';
-            submitBtn.disabled = true;
-
-            const fileInfo = document.getElementById('fileInfo');
-            const fileName = document.getElementById('fileName');
-            if (fileInfo && fileName) {
-                fileInfo.classList.add('bg-blue-100', 'border-blue-300');
-                fileName.innerHTML = '<i class="fas fa-upload mr-2"></i>' + fileName.textContent + ' <span class="text-blue-600">(Sedang diupload...)</span>';
-            }
-
-            const formData = new FormData(form);
-
-            fetch('{{ route("realization.realize", $expenseRequest->id) }}', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
-                    'Accept': 'application/json',
-                }
-            })
-            .then(response => {
-                return response.text().then(text => {
-                    let data = null;
-                    try {
-                        data = text ? JSON.parse(text) : null;
-                    } catch (e) {
-                        data = null;
-                    }
-
-                    if (!response.ok) {
-                        let msg = 'Permintaan gagal (HTTP ' + response.status + ').';
-                        if (data && data.message) {
-                            msg = data.message;
-                            if (data.errors && typeof data.errors === 'object') {
-                                const first = Object.values(data.errors)[0];
-                                if (Array.isArray(first) && first[0]) {
-                                    msg += ' ' + first[0];
-                                }
-                            }
-                        } else if (text && text.length < 500) {
-                            msg = text;
-                        }
-                        throw new Error(msg);
-                    }
-
-                    if (!data) {
-                        throw new Error('Respons server tidak valid (JSON).');
-                    }
-                    return data;
-                });
-            })
-            .then(data => {
-                if (data.success) {
-                    const fileInfo = document.getElementById('fileInfo');
-                    const fileName = document.getElementById('fileName');
-                    if (fileInfo && fileName) {
-                        fileInfo.classList.remove('bg-blue-100', 'border-blue-300');
-                        fileInfo.classList.add('bg-green-100', 'border-green-300');
-                        fileName.innerHTML = '<i class="fas fa-check mr-2 text-green-600"></i>' + fileName.textContent.replace(/\(Sedang diupload\.\.\.\)/, '') + ' <span class="text-green-600">(Berhasil!)</span>';
-                    }
-
-                    showCenterNotice({
-                        variant: 'success',
-                        title: 'Realisasi berhasil',
-                        message: data.message || 'Data realisasi telah disimpan.',
-                        onClose: function() {
-                            window.location.href = '{{ route("realization.index") }}';
-                        },
-                    });
-                } else {
-                    throw new Error(data.message || 'Permintaan tidak berhasil.');
-                }
-            })
-            .catch(error => {
-                const fileInfo = document.getElementById('fileInfo');
-                const fileName = document.getElementById('fileName');
-                if (fileInfo && fileName) {
-                    fileInfo.classList.remove('bg-blue-100', 'border-blue-300');
-                    fileInfo.classList.add('bg-red-100', 'border-red-300');
-                    fileName.innerHTML = '<i class="fas fa-exclamation-triangle mr-2 text-red-600"></i>' + fileName.textContent.replace(/\(Sedang diupload\.\.\.\)/, '') + ' <span class="text-red-600">(Gagal!)</span>';
-                }
-
-                showCenterNotice({
-                    variant: 'error',
-                    title: 'Realisasi tidak dapat diproses',
-                    message: error.message || 'Terjadi kesalahan yang tidak diketahui.',
-                });
-            })
-            .finally(() => {
-                // Reset button state
-                submitBtn.innerHTML = originalText;
-                submitBtn.disabled = false;
-            });
-        });
-    }
-});
-
-// Format number with comma delimiter
-function formatNumberWithCommas(value) {
-    const numericValue = value.replace(/\D/g, '');
-    return numericValue.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
-
-// Format jumlah + sinkron ke real_amount_numeric + panel selisih (termasuk nilai awal halaman)
-document.addEventListener('DOMContentLoaded', function() {
-    const realAmountInput = document.getElementById('realAmountInput');
+    const rowsContainer = document.getElementById('purchaseReceiptRows');
+    const addBtn = document.getElementById('addPurchaseReceiptRow');
     const hiddenInput = document.getElementById('realAmountNumeric');
+    const displayTotal = document.getElementById('realAmountDisplay');
     const approvedAmount = @json((float) $expenseRequest->amount);
     const posName = @json($expenseRequest->pos->name);
+
+    function revokeRowPreview(wrap) {
+        if (!wrap) return;
+        const u = wrap.getAttribute('data-preview-url');
+        if (u) {
+            URL.revokeObjectURL(u);
+            wrap.removeAttribute('data-preview-url');
+        }
+    }
+
+    function escapeHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    function bindPurchaseFilePreview(wrap) {
+        const fileInput = wrap.querySelector('input[type=file][name="purchase_receipt_files[]"]');
+        const previewBox = wrap.querySelector('.purchase-file-preview');
+        if (!fileInput || !previewBox) return;
+
+        function renderPreview(displayFile, compressionNoteHtml) {
+            revokeRowPreview(wrap);
+            previewBox.innerHTML = '';
+            const url = URL.createObjectURL(displayFile);
+            wrap.setAttribute('data-preview-url', url);
+            const type = displayFile.type || '';
+            const lower = (displayFile.name || '').toLowerCase();
+            const hint = document.createElement('p');
+            hint.className = 'text-xs text-gray-500 mt-2';
+            hint.innerHTML = escapeHtml(displayFile.name) + ' (' + (displayFile.size / 1024).toFixed(1) + ' KB)' + (compressionNoteHtml || '');
+
+            if (type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = 'Pratinjau ' + displayFile.name;
+                img.className = 'max-h-56 max-w-full rounded-lg border border-gray-200 mt-2 object-contain bg-white shadow-sm';
+                previewBox.appendChild(img);
+            } else if (type === 'application/pdf' || lower.endsWith('.pdf')) {
+                const frame = document.createElement('iframe');
+                frame.src = url;
+                frame.className = 'w-full h-64 sm:h-80 mt-2 rounded-lg border border-gray-200 bg-gray-50';
+                frame.title = 'Pratinjau PDF';
+                previewBox.appendChild(frame);
+                const openLink = document.createElement('a');
+                openLink.href = url;
+                openLink.target = '_blank';
+                openLink.rel = 'noopener';
+                openLink.className = 'inline-flex items-center mt-2 text-xs text-blue-600 hover:underline';
+                openLink.innerHTML = '<i class="fas fa-external-link-alt mr-1"></i>Buka PDF di tab baru';
+                previewBox.appendChild(openLink);
+            } else {
+                const p = document.createElement('p');
+                p.className = 'text-xs text-gray-600 mt-2';
+                p.innerHTML = 'File: <span class="font-medium">' + escapeHtml(displayFile.name) + '</span> — format ini tidak dipratinjau di sini.';
+                previewBox.appendChild(p);
+            }
+            previewBox.appendChild(hint);
+        }
+
+        fileInput.addEventListener('change', function() {
+            revokeRowPreview(wrap);
+            previewBox.innerHTML = '';
+            const raw = fileInput.files && fileInput.files[0];
+            if (!raw) return;
+
+            if (!window.SimkasReceiptImageCompress) {
+                showCenterNotice({ variant: 'error', title: 'Skrip gagal dimuat', message: 'Muat ulang halaman (receipt-image-compress).' });
+                fileInput.value = '';
+                return;
+            }
+
+            previewBox.innerHTML = '<p class="text-xs text-blue-800"><i class="fas fa-spinner fa-spin mr-1"></i>Memproses file…</p>';
+
+            (async function() {
+                try {
+                    const prep = await window.SimkasReceiptImageCompress.prepare(raw);
+                    if (!prep.ok) {
+                        revokeRowPreview(wrap);
+                        previewBox.innerHTML = '<p class="text-xs text-red-600">' + escapeHtml(prep.message) + '</p>';
+                        fileInput.value = '';
+                        return;
+                    }
+                    if (prep.compressed) {
+                        window.SimkasReceiptImageCompress.setInputFile(fileInput, prep.file);
+                    }
+                    let noteExtra = '';
+                    if (prep.compressed && prep.originalSize && prep.newSize) {
+                        noteExtra = ' <span class="text-emerald-700 font-medium">Dikompres otomatis: ' + (prep.originalSize / 1024).toFixed(0) + ' → ' + (prep.newSize / 1024).toFixed(0) + ' KB</span>';
+                    }
+                    renderPreview(prep.file, noteExtra);
+                } catch (err) {
+                    revokeRowPreview(wrap);
+                    previewBox.innerHTML = '<p class="text-xs text-red-600">Gagal memproses file. Coba file lain.</p>';
+                    fileInput.value = '';
+                }
+            })();
+        });
+    }
 
     function formatRpId(n) {
         try {
@@ -470,30 +383,169 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    if (realAmountInput && hiddenInput) {
-        const syncHidden = () => {
-            const numericValue = String(realAmountInput.value || '').replace(/\D/g, '');
-            hiddenInput.value = numericValue;
-            updateRealizationDiffPanel();
-        };
-        syncHidden();
-        realAmountInput.addEventListener('input', function() {
-            const formattedValue = formatNumberWithCommas(this.value);
-            this.value = formattedValue;
-            syncHidden();
+    function recalcTotal() {
+        if (!rowsContainer || !hiddenInput || !displayTotal) return;
+        let sum = 0;
+        rowsContainer.querySelectorAll('.purchase-line-amount').forEach(function(inp) {
+            const v = parseFloat(String(inp.value || '').replace(',', '.')) || 0;
+            if (v > 0) sum += v;
         });
-        realAmountInput.addEventListener('blur', syncHidden);
+        sum = Math.round(sum * 100) / 100;
+        hiddenInput.value = sum > 0 ? String(sum) : '';
+        displayTotal.value = sum > 0 ? ('Rp ' + formatRpId(sum)) : 'Rp 0';
+        updateRealizationDiffPanel();
+    }
+
+    function addRow() {
+        if (!rowsContainer) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'purchase-receipt-row rounded-lg border border-gray-200 p-4 bg-gray-50/80';
+        wrap.innerHTML =
+            '<div class="flex flex-col md:flex-row md:items-end gap-4">' +
+            '<div class="flex-1 min-w-0">' +
+            '<label class="block text-xs font-medium text-gray-600 mb-1">File nota</label>' +
+            '<input type="file" name="purchase_receipt_files[]" required accept="image/*,.pdf,application/pdf,.jpg,.jpeg,.png,.webp" class="block w-full text-sm text-gray-700 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:text-sm">' +
+            '<p class="text-xs text-gray-500 mt-1">PDF atau foto (JPG/PNG/WebP), maks. <strong>2 MB</strong> per file. Foto dari HP <strong>dikompres otomatis</strong> di peramban bila perlu; PDF tidak dikompres—perkecil di HP jika terlalu besar.</p>' +
+            '<div class="purchase-file-preview mt-2"></div>' +
+            '</div>' +
+            '<div class="w-full md:w-56">' +
+            '<label class="block text-xs font-medium text-gray-600 mb-1">Nominal nota (Rp)</label>' +
+            '<input type="number" name="purchase_receipt_amounts[]" min="0.01" step="0.01" required class="purchase-line-amount w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="0">' +
+            '</div>' +
+            '<div class="flex md:flex-col gap-2">' +
+            '<button type="button" class="remove-purchase-row text-sm text-red-600 hover:text-red-800 px-2 py-2">Hapus baris</button>' +
+            '</div>' +
+            '</div>';
+        rowsContainer.appendChild(wrap);
+        bindPurchaseFilePreview(wrap);
+        wrap.querySelector('.purchase-line-amount').addEventListener('input', recalcTotal);
+        wrap.querySelector('.remove-purchase-row').addEventListener('click', function() {
+            if (rowsContainer.querySelectorAll('.purchase-receipt-row').length <= 1) {
+                showCenterNotice({ variant: 'warning', title: 'Minimal satu nota', message: 'Harus ada minimal satu baris nota.' });
+                return;
+            }
+            revokeRowPreview(wrap);
+            wrap.remove();
+            recalcTotal();
+        });
+        recalcTotal();
+    }
+
+    if (rowsContainer && addBtn) {
+        addBtn.addEventListener('click', function() { addRow(); });
+        addRow();
+    }
+
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            recalcTotal();
+
+            if (!hiddenInput || !hiddenInput.value || parseFloat(hiddenInput.value) < 1) {
+                showCenterNotice({
+                    variant: 'warning',
+                    title: 'Data belum lengkap',
+                    message: 'Isi nominal tiap nota sehingga total lebih dari 0.',
+                });
+                return;
+            }
+
+            const rows = rowsContainer ? rowsContainer.querySelectorAll('.purchase-receipt-row') : [];
+            for (let i = 0; i < rows.length; i++) {
+                const f = rows[i].querySelector('input[type=file]');
+                const a = rows[i].querySelector('.purchase-line-amount');
+                if (!f || !f.files || !f.files[0]) {
+                    showCenterNotice({ variant: 'warning', title: 'File kurang', message: 'Setiap baris wajib memiliki file nota.' });
+                    return;
+                }
+                if (!a || !(parseFloat(a.value) > 0)) {
+                    showCenterNotice({ variant: 'warning', title: 'Nominal kurang', message: 'Setiap baris wajib memiliki nominal lebih dari 0.' });
+                    return;
+                }
+            }
+
+            const realParsed = parseFloat(hiddenInput.value) || 0;
+            if (realParsed > approvedAmount + 0.01) {
+                const ok = window.confirm(
+                    'Total real (Rp ' + realParsed.toLocaleString('id-ID') + ') melebihi plafon (Rp ' +
+                    approvedAmount.toLocaleString('id-ID') + ').\n\nPastikan kelebihan sudah disepakati dan saldo POS mencukupi. Lanjutkan?'
+                );
+                if (!ok) return;
+            }
+
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Mengupload...';
+            submitBtn.disabled = true;
+
+            const formData = new FormData(form);
+
+            fetch('{{ route("realization.realize", $expenseRequest->id) }}', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    'Accept': 'application/json',
+                }
+            })
+            .then(response => {
+                return response.text().then(text => {
+                    let data = null;
+                    try {
+                        data = text ? JSON.parse(text) : null;
+                    } catch (err) {
+                        data = null;
+                    }
+
+                    if (!response.ok) {
+                        let msg = 'Permintaan gagal (HTTP ' + response.status + ').';
+                        if (data && data.message) {
+                            msg = data.message;
+                            if (data.errors && typeof data.errors === 'object') {
+                                const first = Object.values(data.errors)[0];
+                                if (Array.isArray(first) && first[0]) {
+                                    msg += ' ' + first[0];
+                                }
+                            }
+                        } else if (text && text.length < 500) {
+                            msg = text;
+                        }
+                        throw new Error(msg);
+                    }
+
+                    if (!data) {
+                        throw new Error('Respons server tidak valid (JSON).');
+                    }
+                    return data;
+                });
+            })
+            .then(data => {
+                if (data.success) {
+                    showCenterNotice({
+                        variant: 'success',
+                        title: 'Realisasi berhasil',
+                        message: data.message || 'Data realisasi telah disimpan.',
+                        onClose: function() {
+                            window.location.href = '{{ route("realization.index") }}';
+                        },
+                    });
+                } else {
+                    throw new Error(data.message || 'Permintaan tidak berhasil.');
+                }
+            })
+            .catch(error => {
+                showCenterNotice({
+                    variant: 'error',
+                    title: 'Realisasi tidak dapat diproses',
+                    message: error.message || 'Terjadi kesalahan yang tidak diketahui.',
+                });
+            })
+            .finally(() => {
+                submitBtn.innerHTML = originalText;
+                submitBtn.disabled = false;
+            });
+        });
     }
 });
-
-function removeFile() {
-    const fileInput = document.getElementById('purchase_receipt_file');
-    const fileInfo = document.getElementById('fileInfo');
-    const dropZone = document.getElementById('dropZone');
-    
-    if (fileInput) fileInput.value = '';
-    if (fileInfo) fileInfo.classList.add('hidden');
-    if (dropZone) dropZone.classList.remove('hidden');
-}
 </script>
 @endsection

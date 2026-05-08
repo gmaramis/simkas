@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExpenseRequest;
+use App\Models\ExpenseRequestPurchaseReceipt;
 use App\Models\Pos;
 use App\Models\Reimbursement;
 use App\Models\ReimbursementItem;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 
 class RealizationController extends Controller
 {
@@ -189,7 +190,7 @@ class RealizationController extends Controller
             ))->withQueryString();
         }
 
-        $allTx = Transaction::with(['pos', 'expenseRequest.user'])
+        $allTx = Transaction::with(['pos', 'expenseRequest.user', 'expenseRequest.purchaseReceipts'])
             ->where('type', 'EXPENSE')
             ->whereIn('reference_id', $idsOrdered)
             ->orderByDesc('created_at')
@@ -267,9 +268,14 @@ class RealizationController extends Controller
             return $validationResult;
         }
 
-        $realAmount = $this->getRealAmount($request);
+        $purchaseResult = $this->storePurchaseReceiptLines($request);
+        if (isset($purchaseResult['error'])) {
+            return $purchaseResult['error'];
+        }
+        $purchaseLines = $purchaseResult['lines'];
+        $realAmount = $purchaseResult['real_total'];
 
-        $filePaths = $this->handleFileUploads($request);
+        $filePaths = $this->handleReturnAndExcessUploads($request);
         if (isset($filePaths['error'])) {
             return $filePaths['error'];
         }
@@ -289,10 +295,10 @@ class RealizationController extends Controller
                 return $this->rejectRealization($expenseRequest);
             }
 
-            $this->updateExpenseRequest($expenseRequest, $request, $realAmount, $filePaths);
+            $this->updateExpenseRequest($expenseRequest, $request, $realAmount, $purchaseLines, $filePaths);
             $expenseRequest->refresh();
 
-            $this->createOrUpdateTransactions($expenseRequest, $request, $realAmount, $filePaths);
+            $this->createOrUpdateTransactions($expenseRequest, $request, $realAmount, $purchaseLines, $filePaths);
 
             $pos = Pos::whereKey($expenseRequest->pos_id)->lockForUpdate()->firstOrFail();
             $this->updatePosBalance($expenseRequest, $realAmount, $pos);
@@ -356,9 +362,9 @@ class RealizationController extends Controller
             return redirect()->back()->with('error', 'File nota tidak ditemukan');
         }
 
-        $file = Storage::disk('public')->get($filePath);
+        $file = \Illuminate\Support\Facades\Storage::disk('public')->get($filePath);
         $fileName = basename($filePath);
-        $mimeType = mime_content_type(Storage::disk('public')->path($filePath));
+        $mimeType = mime_content_type(\Illuminate\Support\Facades\Storage::disk('public')->path($filePath));
 
         return response($file, 200, [
             'Content-Type' => $mimeType,
@@ -376,13 +382,67 @@ class RealizationController extends Controller
             $filePath = $expenseRequest->purchase_receipt_file;
         } elseif ($type === 'return') {
             $filePath = $expenseRequest->return_receipt_file;
+        } elseif ($type === 'excess') {
+            $filePath = $expenseRequest->excess_receipt_file;
         }
 
         if (! $filePath) {
             return response()->json(['error' => 'File nota tidak ditemukan'], 404);
         }
 
-        $fullPath = Storage::disk('public')->path($filePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($filePath);
+
+        if (! file_exists($fullPath)) {
+            return response()->json(['error' => 'File tidak ditemukan'], 404);
+        }
+
+        $mimeType = mime_content_type($fullPath);
+
+        return response()->file($fullPath, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => 'inline',
+        ]);
+    }
+
+    public function downloadPurchaseReceiptLine(int $id, ExpenseRequestPurchaseReceipt $purchaseReceipt)
+    {
+        $expenseRequest = ExpenseRequest::findOrFail($id);
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
+        if ($purchaseReceipt->expense_request_id !== $expenseRequest->id) {
+            abort(404);
+        }
+
+        $filePath = $purchaseReceipt->file_path;
+        if (! $filePath || ! \Illuminate\Support\Facades\Storage::disk('public')->exists($filePath)) {
+            return redirect()->back()->with('error', 'File nota tidak ditemukan');
+        }
+
+        $file = \Illuminate\Support\Facades\Storage::disk('public')->get($filePath);
+        $fileName = basename($filePath);
+        $mimeType = mime_content_type(\Illuminate\Support\Facades\Storage::disk('public')->path($filePath));
+
+        return response($file, 200, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
+        ]);
+    }
+
+    public function previewPurchaseReceiptLine(int $id, ExpenseRequestPurchaseReceipt $purchaseReceipt)
+    {
+        $expenseRequest = ExpenseRequest::findOrFail($id);
+        FundRealizationAccess::ensureUserMayAccessExpenseRequest(Auth::user(), $expenseRequest);
+
+        if ($purchaseReceipt->expense_request_id !== $expenseRequest->id) {
+            return response()->json(['error' => 'Tidak ditemukan'], 404);
+        }
+
+        $filePath = $purchaseReceipt->file_path;
+        if (! $filePath) {
+            return response()->json(['error' => 'File nota tidak ditemukan'], 404);
+        }
+
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($filePath);
 
         if (! file_exists($fullPath)) {
             return response()->json(['error' => 'File tidak ditemukan'], 404);
@@ -517,26 +577,35 @@ class RealizationController extends Controller
     }
 
     /**
-     * Get real amount from request
-     */
-    private function getRealAmount(Request $request): float
-    {
-        return (float) ($request->input('real_amount_numeric') ?: $request->input('real_amount'));
-    }
-
-    /**
-     * Validate realization request
+     * Validasi input realisasi (multi-nota pembelian).
      */
     private function validateRealizationRequest(Request $request)
     {
         try {
-            $request->validate([
-                'real_amount_numeric' => 'required|numeric|min:1',
-                'purchase_receipt_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:2048',
+            $validator = Validator::make($request->all(), [
+                'purchase_receipt_files' => 'required|array|min:1|max:30',
+                'purchase_receipt_files.*' => 'required|file|mimes:pdf,jpg,jpeg,png,webp|max:2048',
+                'purchase_receipt_amounts' => 'required|array|min:1|max:30',
+                'purchase_receipt_amounts.*' => 'required|numeric|min:0.01',
+                'return_receipt_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
+                'excess_receipt_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
                 'remaining_amount_numeric' => 'nullable|numeric|min:0',
                 'excess_amount_numeric' => 'nullable|numeric|min:0',
                 'realization_notes' => 'nullable|string|max:500',
+            ], [
+                'purchase_receipt_files.*.max' => 'Setiap file nota maksimal 2 MB (2048 KB). Foto biasanya sudah dikompres di peramban — pilih ulang file; PDF harus diperkecil di perangkat.',
+                'purchase_receipt_files.*.mimes' => 'Format nota: PDF, JPG, JPEG, PNG, atau WebP.',
             ]);
+
+            $validator->after(function (\Illuminate\Validation\Validator $v) use ($request) {
+                $files = array_values(array_filter($request->file('purchase_receipt_files', [])));
+                $amounts = array_values($request->input('purchase_receipt_amounts', []));
+                if (count($files) !== count($amounts)) {
+                    $v->errors()->add('purchase_receipt_files', 'Jumlah file nota harus sama dengan jumlah nominal per nota.');
+                }
+            });
+
+            $validator->validate();
 
             return true;
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -549,12 +618,31 @@ class RealizationController extends Controller
     }
 
     /**
-     * Handle file uploads for realization
+     * Simpan file nota pembelian per baris; total real = jumlah nominal per nota.
+     *
+     * @return array{lines: array<int, array{path: string, amount: float}>, real_total: float}|array{error: \Illuminate\Http\JsonResponse}
      */
-    private function handleFileUploads(Request $request): array
+    private function storePurchaseReceiptLines(Request $request): array
     {
+        $files = array_values(array_filter($request->file('purchase_receipt_files', [])));
+        $amounts = array_values($request->input('purchase_receipt_amounts', []));
+
+        if (count($files) !== count($amounts) || count($files) < 1) {
+            return ['error' => response()->json([
+                'success' => false,
+                'message' => 'Data nota tidak lengkap.',
+            ], 422)];
+        }
+
+        $lines = [];
         try {
-            $purchaseReceiptPath = $request->file('purchase_receipt_file')->store('receipts', 'public');
+            foreach ($files as $i => $file) {
+                $path = $file->store('receipts', 'public');
+                $lines[] = [
+                    'path' => $path,
+                    'amount' => round((float) $amounts[$i], 2),
+                ];
+            }
         } catch (\Exception $e) {
             return ['error' => response()->json([
                 'success' => false,
@@ -562,18 +650,46 @@ class RealizationController extends Controller
             ], 500)];
         }
 
+        $realTotal = round(array_sum(array_column($lines, 'amount')), 2);
+
+        return [
+            'lines' => $lines,
+            'real_total' => $realTotal,
+        ];
+    }
+
+    /**
+     * Upload bukti pengembalian / kelebihan (opsional).
+     *
+     * @return array{return_receipt: ?string, excess_receipt: ?string}|array{error: \Illuminate\Http\JsonResponse}
+     */
+    private function handleReturnAndExcessUploads(Request $request): array
+    {
         $returnReceiptPath = null;
         if ($request->hasFile('return_receipt_file')) {
-            $returnReceiptPath = $request->file('return_receipt_file')->store('receipts', 'public');
+            try {
+                $returnReceiptPath = $request->file('return_receipt_file')->store('receipts', 'public');
+            } catch (\Exception $e) {
+                return ['error' => response()->json([
+                    'success' => false,
+                    'message' => 'Gagal mengupload bukti pengembalian: '.$e->getMessage(),
+                ], 500)];
+            }
         }
 
         $excessReceiptPath = null;
         if ($request->hasFile('excess_receipt_file')) {
-            $excessReceiptPath = $request->file('excess_receipt_file')->store('receipts', 'public');
+            try {
+                $excessReceiptPath = $request->file('excess_receipt_file')->store('receipts', 'public');
+            } catch (\Exception $e) {
+                return ['error' => response()->json([
+                    'success' => false,
+                    'message' => 'Gagal mengupload bukti pembelian tambahan: '.$e->getMessage(),
+                ], 500)];
+            }
         }
 
         return [
-            'purchase_receipt' => $purchaseReceiptPath,
             'return_receipt' => $returnReceiptPath,
             'excess_receipt' => $excessReceiptPath,
         ];
@@ -582,19 +698,30 @@ class RealizationController extends Controller
     /**
      * Update expense request with realization data
      */
-    private function updateExpenseRequest(ExpenseRequest $expenseRequest, Request $request, float $realAmount, array $filePaths): void
+    private function updateExpenseRequest(ExpenseRequest $expenseRequest, Request $request, float $realAmount, array $purchaseLines, array $filePaths): void
     {
         try {
+            $firstPurchasePath = $purchaseLines[0]['path'] ?? null;
+
             $expenseRequest->update([
                 'realized_at' => now(),
                 'real_amount' => $realAmount,
-                'purchase_receipt_file' => $filePaths['purchase_receipt'],
+                'purchase_receipt_file' => $firstPurchasePath,
                 'remaining_amount' => $request->input('remaining_amount_numeric'),
                 'return_receipt_file' => $filePaths['return_receipt'],
                 'excess_amount' => $request->input('excess_amount_numeric'),
                 'excess_receipt_file' => $filePaths['excess_receipt'],
                 'realization_notes' => $request->input('realization_notes'),
             ]);
+
+            foreach ($purchaseLines as $order => $line) {
+                ExpenseRequestPurchaseReceipt::create([
+                    'expense_request_id' => $expenseRequest->id,
+                    'file_path' => $line['path'],
+                    'amount' => $line['amount'],
+                    'sort_order' => $order,
+                ]);
+            }
         } catch (\Exception $e) {
             throw new \Exception('Gagal menyimpan data: '.$e->getMessage());
         }
@@ -603,8 +730,10 @@ class RealizationController extends Controller
     /**
      * Create or update transactions for realization
      */
-    private function createOrUpdateTransactions(ExpenseRequest $expenseRequest, Request $request, float $realAmount, array $filePaths): void
+    private function createOrUpdateTransactions(ExpenseRequest $expenseRequest, Request $request, float $realAmount, array $purchaseLines, array $filePaths): void
     {
+        $primaryReceiptPath = $purchaseLines[0]['path'] ?? null;
+
         // Cek apakah sudah ada transaksi dari ApprovalController
         $existingTransaction = Transaction::where('reference_id', $expenseRequest->id)
             ->where('amount', $expenseRequest->amount) // Transaksi dari approval seharusnya sesuai dengan amount yang diajukan
@@ -618,14 +747,14 @@ class RealizationController extends Controller
                 'amount' => $realAmount,
                 'description' => $expenseRequest->description,
                 'reference_id' => $expenseRequest->id,
-                'receipt_file' => $filePaths['purchase_receipt'],
+                'receipt_file' => $primaryReceiptPath,
                 'transaction_date' => now()->toDateString(), // Tanggal realisasi
             ]);
         } else {
             // Transaksi persetujuan memakai plafon; setelah realisasi buku harus mencatat nilai sebenarnya
             $existingTransaction->update([
                 'amount' => $realAmount,
-                'receipt_file' => $filePaths['purchase_receipt'],
+                'receipt_file' => $primaryReceiptPath,
                 'transaction_date' => now()->toDateString(),
             ]);
         }

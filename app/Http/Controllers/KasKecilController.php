@@ -6,6 +6,7 @@ use App\Models\BookPeriodClosure;
 use App\Models\KasKecil;
 use App\Models\KasKecilCategory;
 use App\Models\KasKecilTransaction;
+use App\Models\KasKecilTransactionReceipt;
 use App\Models\Pos;
 use App\Models\Transaction;
 use App\Models\User;
@@ -50,7 +51,7 @@ class KasKecilController extends Controller
         }
 
         $transactions = $kasKecil->transactions()
-            ->with(['user', 'approvedBy', 'category', 'subcategory'])
+            ->with(['user', 'approvedBy', 'category', 'subcategory', 'receiptItems'])
             ->orderBy('transaction_date', 'desc')
             ->orderBy('created_at', 'desc')
             ->paginate(20);
@@ -355,13 +356,30 @@ class KasKecilController extends Controller
         }
 
         $request->validate([
-            'real_amount' => 'nullable',
-            'real_amount_numeric' => 'required|numeric|min:1',
-            'purchase_receipt' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'purchase_receipt_files' => 'required|array|min:1|max:30',
+            'purchase_receipt_files.*' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:2048',
+            'purchase_receipt_amounts' => 'required|array|min:1|max:30',
+            'purchase_receipt_amounts.*' => 'required|numeric|min:0.01',
             'realization_notes' => 'nullable|string|max:500',
+        ], [
+            'purchase_receipt_files.*.max' => 'Setiap file nota maksimal 2 MB (2048 KB). Foto biasanya sudah dikompres di peramban — pilih ulang file; PDF harus diperkecil di perangkat.',
+            'purchase_receipt_files.*.mimes' => 'Format nota: PDF, JPG, JPEG, PNG, atau WebP.',
         ]);
 
-        $realAmount = (float) $request->input('real_amount_numeric');
+        $files = array_values(array_filter($request->file('purchase_receipt_files', [])));
+        $amounts = array_values($request->input('purchase_receipt_amounts', []));
+        if (count($files) !== count($amounts)) {
+            return redirect()->back()
+                ->with('error', 'Jumlah file nota dan nominal per nota harus sama.')
+                ->withInput();
+        }
+
+        $lines = [];
+        foreach ($amounts as $a) {
+            $lines[] = ['path' => null, 'amount' => round((float) $a, 2)];
+        }
+
+        $realAmount = round(array_sum(array_column($lines, 'amount')), 2);
         $plafon = (float) $transaction->amount;
 
         $kasKecil = $transaction->kasKecil;
@@ -379,15 +397,26 @@ class KasKecilController extends Controller
 
         DB::beginTransaction();
         try {
-            $path = $request->file('purchase_receipt')->store('kas-kecil/receipts', 'public');
+            foreach ($files as $i => $file) {
+                $lines[$i]['path'] = $file->store('kas-kecil/receipts', 'public');
+            }
 
             $notesSuffix = $request->filled('realization_notes') ? "\n\n[Realisasi] ".$request->realization_notes : '';
             $transaction->update([
                 'amount' => $realAmount,
-                'receipt_path' => $path,
+                'receipt_path' => $lines[0]['path'],
                 'realized_at' => now(),
                 'notes' => trim((string) $transaction->notes).$notesSuffix,
             ]);
+
+            foreach ($lines as $order => $line) {
+                KasKecilTransactionReceipt::create([
+                    'kas_kecil_transaction_id' => $transaction->id,
+                    'file_path' => $line['path'],
+                    'amount' => $line['amount'],
+                    'sort_order' => $order,
+                ]);
+            }
 
             $kasKecil->recalculateBalance();
             $kasKecil->clearCache();
@@ -412,6 +441,41 @@ class KasKecilController extends Controller
         }
 
         return redirect()->route('kas-kecil.index')->with('success', $message);
+    }
+
+    public function downloadRealizationReceiptLine($id, KasKecilTransactionReceipt $receiptItem)
+    {
+        $transaction = KasKecilTransaction::findOrFail($id);
+        if ((int) $receiptItem->kas_kecil_transaction_id !== (int) $transaction->id) {
+            abort(404);
+        }
+
+        $path = $receiptItem->file_path;
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            return redirect()->back()->with('error', 'Berkas tidak ditemukan.');
+        }
+
+        $full = Storage::disk('public')->path($path);
+
+        return response()->download($full, basename($path));
+    }
+
+    public function previewRealizationReceiptLine($id, KasKecilTransactionReceipt $receiptItem)
+    {
+        $transaction = KasKecilTransaction::findOrFail($id);
+        if ((int) $receiptItem->kas_kecil_transaction_id !== (int) $transaction->id) {
+            abort(404);
+        }
+
+        $fullPath = Storage::disk('public')->path($receiptItem->file_path);
+        if (! file_exists($fullPath)) {
+            abort(404);
+        }
+
+        return response()->file($fullPath, [
+            'Content-Type' => mime_content_type($fullPath),
+            'Content-Disposition' => 'inline',
+        ]);
     }
 
     public function transferFromOffering(Request $request)

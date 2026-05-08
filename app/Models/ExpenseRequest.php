@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Builder;
 
 class ExpenseRequest extends Model
 {
@@ -26,7 +27,7 @@ class ExpenseRequest extends Model
         'remaining_amount',
         'return_receipt_file',
         'excess_amount',
-        'excess_receipt_file'
+        'excess_receipt_file',
     ];
 
     protected $casts = [
@@ -36,7 +37,7 @@ class ExpenseRequest extends Model
         'excess_amount' => 'decimal:2',
         'approved_at' => 'datetime',
         'rejected_at' => 'datetime',
-        'realized_at' => 'datetime'
+        'realized_at' => 'datetime',
     ];
 
     /**
@@ -55,6 +56,12 @@ class ExpenseRequest extends Model
     public function reimbursement(): HasOne
     {
         return $this->hasOne(Reimbursement::class);
+    }
+
+    /** Nota pembelian per baris (multi-nota, masing-masing nominal). */
+    public function purchaseReceipts(): HasMany
+    {
+        return $this->hasMany(ExpenseRequestPurchaseReceipt::class)->orderBy('sort_order');
     }
 
     /**
@@ -87,7 +94,7 @@ class ExpenseRequest extends Model
 
     public function scopeWithRelations(Builder $query): Builder
     {
-        return $query->with(['user', 'pos', 'reimbursement']);
+        return $query->with(['user', 'pos', 'reimbursement', 'purchaseReceipts']);
     }
 
     public function scopeByUser(Builder $query, ?int $userId): Builder
@@ -95,6 +102,7 @@ class ExpenseRequest extends Model
         if ($userId) {
             $query->where('user_id', $userId);
         }
+
         return $query;
     }
 
@@ -103,6 +111,7 @@ class ExpenseRequest extends Model
         if ($posId) {
             $query->where('pos_id', $posId);
         }
+
         return $query;
     }
 }

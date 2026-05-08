@@ -250,7 +250,20 @@
                 </h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <!-- Purchase Receipt -->
-                    @if($reimbursement->expenseRequest->purchase_receipt_file)
+                    @if($reimbursement->expenseRequest->purchaseReceipts->isNotEmpty())
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 md:col-span-2">
+                        <div class="font-medium text-blue-900 mb-2">Kwitansi pembelian ({{ $reimbursement->expenseRequest->purchaseReceipts->count() }} nota)</div>
+                        <ul class="text-sm space-y-1">
+                            @foreach($reimbursement->expenseRequest->purchaseReceipts as $pr)
+                            <li class="flex flex-wrap items-center gap-2">
+                                <span>Rp {{ number_format((float) $pr->amount, 0, ',', '.') }}</span>
+                                <a href="{{ route('realization.download-purchase-line', [$reimbursement->expenseRequest->id, $pr->id]) }}" class="text-blue-600 hover:underline">Unduh</a>
+                                <a href="{{ route('realization.preview-purchase-line', [$reimbursement->expenseRequest->id, $pr->id]) }}" target="_blank" class="text-green-600 hover:underline">Preview</a>
+                            </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    @elseif($reimbursement->expenseRequest->purchase_receipt_file)
                     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
                         <div class="flex items-center mb-2">
                             <i class="fas fa-file-invoice text-blue-600 mr-2"></i>
@@ -330,7 +343,7 @@
                     @endif
 
                     <!-- No Files Message -->
-                    @if(!$reimbursement->expenseRequest->purchase_receipt_file && !$reimbursement->expenseRequest->return_receipt_file && !$reimbursement->expenseRequest->excess_receipt_file && !$reimbursement->transfer_proof_file)
+                    @if(!$reimbursement->expenseRequest->purchaseReceipts->isNotEmpty() && !$reimbursement->expenseRequest->purchase_receipt_file && !$reimbursement->expenseRequest->return_receipt_file && !$reimbursement->expenseRequest->excess_receipt_file && !$reimbursement->transfer_proof_file)
                     <div class="col-span-full bg-gray-50 border border-gray-200 rounded-lg p-4">
                         <div class="flex items-center justify-center">
                             <i class="fas fa-file-slash text-gray-400 mr-2"></i>
