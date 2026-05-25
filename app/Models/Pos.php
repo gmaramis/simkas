@@ -61,7 +61,7 @@ class Pos extends Model
             Cache::forget('total_pos_balance');
             Cache::forget('pos_balance_'.$pos->id);
 
-            if ($pos->wasRecentlyCreated || $pos->wasChanged(['name', 'is_active', 'description'])) {
+            if ($pos->wasRecentlyCreated || $pos->wasChanged(['name', 'is_active', 'description', 'current_balance'])) {
                 Cache::forget('active_pos_list');
                 ReferenceDataCache::forgetActivePosOrdered();
             }

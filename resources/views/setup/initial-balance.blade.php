@@ -18,6 +18,22 @@
                         Isi saldo akhir sumber Anda (misalnya Excel) per POS aktif, pilih tanggal pencatatan, lalu simpan. Sistem akan memperbarui saldo POS dan membuat transaksi pemasukan saldo awal.
                     </p>
                 </div>
+                @if(($initialBalanceConfigured ?? false) && ($canEditInitialBalance ?? false))
+                    <div class="shrink-0">
+                        @if($initialBalanceLocked ?? false)
+                            <button type="button" id="unlock-initial-balance-edit"
+                                    class="inline-flex items-center gap-2 rounded-lg bg-white/20 px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:bg-white/30">
+                                <i class="fas fa-pen" aria-hidden="true"></i>
+                                Ubah saldo awal
+                            </button>
+                        @else
+                            <span class="inline-flex items-center gap-2 rounded-lg bg-amber-400/25 px-3 py-2 text-sm font-medium text-white ring-1 ring-amber-200/40">
+                                <i class="fas fa-unlock" aria-hidden="true"></i>
+                                Mode ubah aktif
+                            </span>
+                        @endif
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -45,7 +61,18 @@
                 </div>
             @endif
 
-            <form action="{{ route('setup.store-initial-balance') }}" method="POST" id="initial-balance-form" class="space-y-6">
+            @if($initialBalanceLocked ?? false)
+                <div id="initial-balance-locked-notice" class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900" role="status">
+                    <p class="font-medium">Saldo awal sudah tercatat</p>
+                    @if($canEditInitialBalance ?? false)
+                        <p class="mt-1 text-blue-800/90">Kolom isian dikunci agar tidak terubah tanpa sengaja. Klik <strong>Ubah saldo awal</strong> di kanan atas untuk mengoreksi nilai.</p>
+                    @else
+                        <p class="mt-1 text-blue-800/90">Kolom isian hanya dapat dilihat. Untuk mengoreksi nilai, hubungi <strong>bendahara</strong> atau administrator.</p>
+                    @endif
+                </div>
+            @endif
+
+            <form action="{{ route('setup.store-initial-balance') }}" method="POST" id="initial-balance-form" class="space-y-6" data-locked="{{ ($initialBalanceLocked ?? false) ? '1' : '0' }}">
                 @csrf
 
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -56,7 +83,8 @@
                                name="setup_date"
                                value="{{ old('setup_date', now()->format('Y-m-d')) }}"
                                required
-                               class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 @error('setup_date') border-red-400 @enderror">
+                               @disabled($initialBalanceLocked ?? false)
+                               class="setup-lockable w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600 @error('setup_date') border-red-400 @enderror">
                         @error('setup_date')
                             <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -69,7 +97,8 @@
                                name="notes"
                                value="{{ old('notes') }}"
                                placeholder="Contoh: Migrasi dari Excel September 2024"
-                               class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 @error('notes') border-red-400 @enderror">
+                               @disabled($initialBalanceLocked ?? false)
+                               class="setup-lockable w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600 @error('notes') border-red-400 @enderror">
                         @error('notes')
                             <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -117,19 +146,22 @@
                                             @php
                                                 $__rawBal = old('pos_balances.' . $posItem->id);
                                                 if ($__rawBal === null || $__rawBal === '') {
-                                                    $__rawBal = 0;
+                                                    $__rawBal = ($initialBalanceConfigured ?? false)
+                                                        ? (int) round((float) $posItem->current_balance)
+                                                        : 0;
                                                 }
                                                 $__rawBal = (int) (is_numeric($__rawBal) ? $__rawBal : 0);
                                             @endphp
                                             <label for="pos_balance_{{ $posItem->id }}" class="sr-only">Saldo awal {{ $posItem->name }} dalam rupiah</label>
                                             <input type="hidden" name="pos_balances[{{ $posItem->id }}]" class="balance-raw" id="pos_balance_raw_{{ $posItem->id }}" value="{{ $__rawBal }}">
-                                            <div class="flex min-w-[10rem] overflow-hidden rounded-lg border bg-white shadow-sm focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 @error('pos_balances.' . $posItem->id) border-red-400 @else border-gray-300 @enderror">
+                                            <div class="balance-field-wrap flex min-w-[10rem] overflow-hidden rounded-lg border bg-white shadow-sm focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 @error('pos_balances.' . $posItem->id) border-red-400 @else border-gray-300 @enderror {{ ($initialBalanceLocked ?? false) ? 'opacity-90' : '' }}">
                                                 <span class="flex shrink-0 items-center border-r border-gray-200 bg-gray-50 px-3 text-sm font-medium text-gray-600" aria-hidden="true">Rp</span>
                                                 <input type="text"
                                                        id="pos_balance_{{ $posItem->id }}"
                                                        data-raw-id="pos_balance_raw_{{ $posItem->id }}"
                                                        value="{{ number_format($__rawBal, 0, ',', '.') }}"
-                                                       class="balance-field-display min-w-0 flex-1 border-0 bg-transparent py-2 pl-3 pr-3 text-sm tabular-nums text-gray-900 focus:outline-none focus:ring-0"
+                                                       @disabled($initialBalanceLocked ?? false)
+                                                       class="balance-field-display setup-lockable min-w-0 flex-1 border-0 bg-transparent py-2 pl-3 pr-3 text-sm tabular-nums text-gray-900 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600"
                                                        inputmode="numeric"
                                                        autocomplete="off">
                                             </div>
@@ -167,9 +199,9 @@
                     <a href="{{ route('dashboard') }}" class="inline-flex justify-center rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 sm:mr-auto">
                         Kembali ke dashboard
                     </a>
-                    <button type="submit" id="initial-balance-submit" @disabled($pos->isEmpty())
+                    <button type="submit" id="initial-balance-submit" @disabled($pos->isEmpty() || ($initialBalanceLocked ?? false))
                             class="inline-flex justify-center rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50">
-                        Simpan saldo awal
+                        {{ ($initialBalanceConfigured ?? false) ? 'Simpan perubahan saldo awal' : 'Simpan saldo awal' }}
                     </button>
                 </div>
             </form>
@@ -187,6 +219,44 @@
     var rawFields = form.querySelectorAll('.balance-raw');
     var totalEl = document.getElementById('balance-total');
     var submitBtn = document.getElementById('initial-balance-submit');
+    var unlockBtn = document.getElementById('unlock-initial-balance-edit');
+
+    function setFormLocked(locked) {
+        form.setAttribute('data-locked', locked ? '1' : '0');
+        form.querySelectorAll('.setup-lockable').forEach(function (el) {
+            el.disabled = locked;
+        });
+        if (submitBtn) {
+            submitBtn.disabled = locked || {{ $pos->isEmpty() ? 'true' : 'false' }};
+        }
+        form.querySelectorAll('.balance-field-wrap').forEach(function (wrap) {
+            wrap.classList.toggle('opacity-90', locked);
+        });
+    }
+
+    if (unlockBtn) {
+        unlockBtn.addEventListener('click', function () {
+            setFormLocked(false);
+            unlockBtn.replaceWith((function () {
+                var span = document.createElement('span');
+                span.className = 'inline-flex items-center gap-2 rounded-lg bg-amber-400/25 px-3 py-2 text-sm font-medium text-white ring-1 ring-amber-200/40';
+                span.innerHTML = '<i class="fas fa-unlock" aria-hidden="true"></i> Mode ubah aktif';
+                return span;
+            })());
+            var notice = document.getElementById('initial-balance-locked-notice');
+            if (notice) {
+                notice.remove();
+            }
+            var firstField = form.querySelector('.balance-field-display:not([disabled])');
+            if (firstField) {
+                firstField.focus();
+            }
+        });
+    }
+
+    if (form.getAttribute('data-locked') === '1') {
+        setFormLocked(true);
+    }
 
     function formatSepInt(n) {
         return new Intl.NumberFormat('id-ID').format(n);

@@ -98,4 +98,19 @@ class User extends Authenticatable
     {
         return $this->hasAnyRole(self::ROLES_CAN_TRANSFER_KAS_KECIL_FROM_OFFERING);
     }
+
+    /**
+     * Ubah saldo awal yang sudah tercatat: admin atau bendahara.
+     *
+     * @var list<string>
+     */
+    public const ROLES_CAN_EDIT_INITIAL_BALANCE = [
+        'admin',
+        'bendahara',
+    ];
+
+    public function canEditInitialBalance(): bool
+    {
+        return $this->hasAnyRole(self::ROLES_CAN_EDIT_INITIAL_BALANCE);
+    }
 }

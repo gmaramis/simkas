@@ -288,6 +288,66 @@ class SimkasApplicationTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_setup_initial_balance_locks_fields_after_configured(): void
+    {
+        $pos = Pos::firstOrCreate(
+            ['name' => 'POS Setup Lock Test'],
+            ['description' => 'Test', 'current_balance' => 0, 'is_active' => true]
+        );
+
+        $this->actingAs($this->adminUser)->post(route('setup.store-initial-balance'), [
+            'setup_date' => now()->format('Y-m-d'),
+            'pos_balances' => [$pos->id => 500_000],
+        ])->assertRedirect(route('setup.initial-balance'));
+
+        $response = $this->actingAs($this->adminUser)->get(route('setup.initial-balance'));
+        $response->assertStatus(200);
+        $response->assertSee('Saldo awal sudah tercatat', false);
+        $response->assertSee('Ubah saldo awal', false);
+        $response->assertSee('disabled', false);
+
+        $editResponse = $this->actingAs($this->adminUser)->get(route('setup.initial-balance', ['edit' => 1]));
+        $editResponse->assertStatus(200);
+        $editResponse->assertSee('Mode ubah aktif', false);
+        $editResponse->assertDontSee('Ubah saldo awal', false);
+    }
+
+    public function test_setup_initial_balance_edit_only_for_bendahara_or_admin(): void
+    {
+        $pos = Pos::firstOrCreate(
+            ['name' => 'POS Bendahara Edit Test'],
+            ['description' => 'Test', 'current_balance' => 0, 'is_active' => true]
+        );
+
+        Role::firstOrCreate(['name' => 'bendahara', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'gembala-sidang', 'guard_name' => 'web']);
+
+        $bendahara = User::factory()->create(['email' => 'bendahara-edit@test.com']);
+        $bendahara->assignRole('bendahara');
+        $bendahara->givePermissionTo('setup-initial-balance');
+
+        $gembala = User::factory()->create(['email' => 'gembala-edit@test.com']);
+        $gembala->assignRole('gembala-sidang');
+        $gembala->givePermissionTo('setup-initial-balance');
+
+        $this->actingAs($this->adminUser)->post(route('setup.store-initial-balance'), [
+            'setup_date' => now()->format('Y-m-d'),
+            'pos_balances' => [$pos->id => 100_000],
+        ]);
+
+        $bendaharaView = $this->actingAs($bendahara)->get(route('setup.initial-balance'));
+        $bendaharaView->assertSee('Ubah saldo awal', false);
+
+        $gembalaView = $this->actingAs($gembala)->get(route('setup.initial-balance'));
+        $gembalaView->assertSee('bendahara', false);
+        $gembalaView->assertDontSee('Ubah saldo awal', false);
+
+        $this->actingAs($gembala)->post(route('setup.store-initial-balance'), [
+            'setup_date' => now()->format('Y-m-d'),
+            'pos_balances' => [$pos->id => 200_000],
+        ])->assertForbidden();
+    }
+
     public function test_income_sources_page_loads(): void
     {
         $response = $this->actingAs($this->adminUser)->get(route('income-sources.index'));
