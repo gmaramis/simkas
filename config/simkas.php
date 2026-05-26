@@ -15,6 +15,6 @@ return [
     | Di server, bisa dioverride tanpa ubah file: SIMKAS_VERSION=x.y.z di .env
     |
     */
-    'version' => env('SIMKAS_VERSION', '1.0.0'),
+    'version' => env('SIMKAS_VERSION', '1.0.1'),
 
 ];
