@@ -89,7 +89,7 @@ class KasKecilPeriodSettlementService
             return 0.0;
         }
 
-        $persembahanPos = Pos::query()->where('name', 'Persembahan')->first();
+        $persembahanPos = OfferingPosService::offeringPos();
         if (! $persembahanPos) {
             throw ValidationException::withMessages([
                 'kas_kecil' => ['POS Persembahan tidak ditemukan.'],
@@ -180,7 +180,7 @@ class KasKecilPeriodSettlementService
             return;
         }
 
-        $persembahanPos = Pos::query()->where('name', 'Persembahan')->first();
+        $persembahanPos = OfferingPosService::offeringPos();
         if (! $persembahanPos) {
             throw new \RuntimeException('POS Persembahan tidak ditemukan; tidak dapat membalikkan jurnal tutup buku kas kecil.');
         }

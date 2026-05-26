@@ -11,6 +11,7 @@ use App\Models\Pos;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BookPeriodService;
+use App\Services\OfferingPosService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
@@ -79,7 +80,7 @@ class KasKecilController extends Controller
         ];
 
         // Get saldo persembahan untuk modal transfer
-        $persembahanPos = Pos::where('name', 'Persembahan')->first();
+        $persembahanPos = OfferingPosService::offeringPos();
         $persembahanBalance = $persembahanPos ? $persembahanPos->current_balance : 0;
 
         $kasKecilMissingReceiptCount = 0;
@@ -520,7 +521,7 @@ class KasKecilController extends Controller
         $transactionDate = \Carbon\Carbon::parse($request->transaction_date);
         $description = 'Transfer dari Persembahan untuk operasional bulan '.$transactionDate->format('F Y');
 
-        if (! KasKecil::query()->exists() || ! Pos::where('name', 'Persembahan')->exists()) {
+        if (! KasKecil::query()->exists() || ! OfferingPosService::exists()) {
             return redirect()->back()->with('error', 'Kas kecil atau POS Persembahan tidak ditemukan.');
         }
 
@@ -529,7 +530,10 @@ class KasKecilController extends Controller
         DB::beginTransaction();
         try {
             $kasKecil = KasKecil::query()->lockForUpdate()->first();
-            $persembahanPos = Pos::where('name', 'Persembahan')->lockForUpdate()->first();
+            $persembahanPos = Pos::query()
+                ->whereKey(OfferingPosService::offeringPos()?->id)
+                ->lockForUpdate()
+                ->first();
 
             if (! $kasKecil || ! $persembahanPos) {
                 DB::rollBack();

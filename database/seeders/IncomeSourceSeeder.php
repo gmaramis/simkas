@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\IncomeSource;
 use App\Models\Pos;
+use App\Services\OfferingPosService;
 use App\Services\SocialFundService;
 use App\Services\YouthFundService;
 use Illuminate\Database\Seeder;
@@ -15,7 +16,7 @@ class IncomeSourceSeeder extends Seeder
         // Hapus jenis lama yang digantikan
         IncomeSource::whereIn('name', ['Persembahan Mingguan', 'Persembahan Khusus'])->delete();
 
-        $persembahanPos = Pos::where('name', 'Persembahan')->first();
+        $persembahanPos = OfferingPosService::offeringPos();
         $perpuluhanPos = Pos::where('name', 'Perpuluhan')->first();
         $youthPos = Pos::where('name', YouthFundService::POS_NAME)->first();
         $socialPos = Pos::where('name', SocialFundService::POS_NAME)->first();
